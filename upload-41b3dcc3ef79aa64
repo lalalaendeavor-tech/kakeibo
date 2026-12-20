@@ -1,0 +1,30 @@
+{
+ "name": "夫婦の家計簿",
+ "short_name": "家計簿",
+ "lang": "ja",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "shortcuts": [
+  {
+   "name": "レシートを撮る・金額を入れる",
+   "short_name": "記録",
+   "url": "./#input"
+  }
+ ],
+ "background_color": "#e7e4df",
+ "theme_color": "#e7e4df",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}
