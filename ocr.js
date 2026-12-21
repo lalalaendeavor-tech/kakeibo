@@ -14,7 +14,7 @@ const OCR = {
         await loadScript(TESS);
         // 日本語データはこのアプリ自身のファイル（Base64）から供給する
         // 1つのHTMLファイル版（PC用）では、ファイルの中に埋め込んだデータを使う
-        const dataUrl = window.__JPN_B64 ? URL.createObjectURL(new Blob([window.__JPN_B64], { type: 'text/plain' })) : new URL('jpn-traineddata.b64.txt', location.href).href;
+        const dataUrl = window.__JPN_B64 ? URL.createObjectURL(new Blob([window.__JPN_B64], { type: 'text/plain' })) : new URL('upload-e49d446eaa39df5c.txt', location.href).href;
         const src = `const D=${JSON.stringify(dataUrl)},F=self.fetch.bind(self);
 self.fetch=(u,o)=>/\\/jpn\\.traineddata$/.test(String(u))?F(D).then(r=>{if(!r.ok)throw new Error('lang');return r.text()}).then(t=>{const b=atob(t.trim()),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return new Response(a)}):F(u,o);
 importScripts(${JSON.stringify(TESS_WORKER)});`;
