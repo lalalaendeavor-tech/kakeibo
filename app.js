@@ -406,7 +406,7 @@ function renderSettings() {
       <label class="field"><span class="label">読み取りの精度</span><select id="k-model">${Object.entries(P.models).map(([m, v]) => `<option value="${m}"${m === modelOf(pv) ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <div class="actions"><button type="button" data-act="key-save" class="primary">保存して接続テスト</button>${k ? '<button type="button" class="danger" data-act="key-del">このキーを消す</button>' : ''}</div>
       <p class="note" id="k-msg">${k ? `${esc(P.name)}のキーは保存済みです。` : 'キーがないときは、端末内OCRで読み取ります。'}</p>
-      ${pv === 'gemini' ? '<p class="sub">Geminiは、Google AI Studioで課金（有料枠）を有効にしたキーを使ってください。無料枠では、送った内容がGoogleのサービス改善に使われます。</p>' : ''}</div>`; })()}</div>
+      ${pv === 'gemini' ? `<p class="sub"><b>無料で使うには：</b>Googleアカウントで <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio のAPIキーのページ</a> を開き「APIキーを作成」→ 出てきたキー（AIza…）をコピーして上に貼り付け、「保存して接続テスト」を押します。支払いの登録は要りません。<br>無料枠の注意：1日に読める枚数に上限があり（Gemini 3.8 Flashで20枚ほど）、送ったレシートの画像はGoogleのサービス改善に使われることがあります。気になる場合や上限を増やしたい場合は、AI Studioで課金を有効にしてください。</p>` : `<p class="sub">Claudeは、claude.aiのサブスク（Pro・Max）とは別に、Claude Consoleで前払いのクレジットとAPIキーが必要です（1枚あたり数円）。費用をかけたくないときは、上で「Gemini」を選ぶと無料のキーで使えます。</p>`}</div>`; })()}</div>
   <div class="panel"><h2>カード・銀行の明細を取り込む</h2><p class="sub">カード会社や銀行のサイトからダウンロードした明細CSVを読み込み、支出として自動で計上します。</p><button class="wide" data-act="import">明細CSVを取り込む</button></div>
   ${reportPanel(y, nowYm())}
   <div class="panel"><h2>CSVで書き出す（データの受け渡し用）</h2>
@@ -2095,7 +2095,8 @@ function applyResult(r, how) {
   renderItems();
   const flagged = ed.items.filter(x => x.flag).length;
   const pre = how !== 'AI' && fallbackWhy ? `${fallbackWhy}ため、` : ''; fallbackWhy = '';
-  setStatus(`${pre}${how}で読み取りました。${flagged ? `色の付いた${flagged}行を確認して` : '内容を確認して'}「保存」を押してください。`, { acts: how === 'AI' ? [['retry-ocr', '端末内OCRで読み直す']] : aiAvailable() ? [['retry-ai', 'AIで読み直す']] : [] });
+  const noKey = how !== 'AI' && !aiAvailable() && local.aiMode !== 'ocr' ? '　※AIのキーが未登録のため、精度の低い端末内OCRで読みました。「設定 → レシートの読み取り」でGeminiを選ぶと、無料のキーでAIの読み取りが使えます。' : '';
+  setStatus(`${pre}${how}で読み取りました。${flagged ? `色の付いた${flagged}行を確認して` : '内容を確認して'}「保存」を押してください。${noKey}`, { acts: how === 'AI' ? [['retry-ocr', '端末内OCRで読み直す']] : aiAvailable() ? [['retry-ai', 'AIで読み直す']] : [] });
 }
 async function readViaAI(img) {
   const sample = await cap('sample');
@@ -2114,9 +2115,10 @@ const PROVIDERS = {
   claude: { name: 'Claude（Anthropic）', keyName: 'apiKey', modelName: 'model', keyRe: /^sk-ant-[A-Za-z0-9_-]{20,}$/, keyHint: 'sk-ant- で始まるキー',
     models: { 'claude-sonnet-5-5': '高精度（Sonnet 5.5・1枚あたり約2〜3円）', 'claude-haiku-5-5': '節約（Haiku 5.5・1枚あたり1円未満）' } },
   gemini: { name: 'Gemini（Google）', keyName: 'geminiKey', modelName: 'gmodel', keyRe: /^[A-Za-z0-9_-]{30,}$/, keyHint: 'AIza で始まるキー',
-    models: { 'gemini-4-argon': '高精度（Gemini 4 Argon・1枚あたり約3〜4円）', 'gemini-3.8-flash': '標準（Gemini 3.8 Flash・1枚あたり約1〜2円）' } },
+    models: { 'gemini-3.8-flash': '無料で使える（Gemini 3.8 Flash・無料枠は1日20枚ほどまで）', 'gemini-4-argon': '高精度（Gemini 4 Argon・有料のキーのみ・1枚あたり約3〜4円）' } },
 };
-const provider = () => PROVIDERS[local.provider] ? local.provider : 'claude';
+// まだ選んでいなければ、Claudeのキーがある人はClaude、ない人は無料のキーで使えるGeminiを初めに表示する
+const provider = () => PROVIDERS[local.provider] ? local.provider : (local.apiKey ? 'claude' : 'gemini');
 const keyOf = pv => local[PROVIDERS[pv].keyName] || '';
 const modelOf = pv => { const P = PROVIDERS[pv], m = local[P.modelName]; return P.models[m] ? m : Object.keys(P.models)[0]; };
 const API_MODELS = PROVIDERS.claude.models;
@@ -2155,7 +2157,7 @@ async function callAI(pv, images, text, maxTokens, signal) {
     const c = j?.candidates?.[0];
     if (!c && j?.promptFeedback?.blockReason) throw { code: 'api_error', message: 'blocked' };
     // 考える分も出力の上限に数えられるため、上限で切れたときは答えが途中で終わっている
-    if (c?.finishReason === 'MAX_TOKENS') throw { code: 'truncated', message: 'MAX_TOKENS' };
+    if (images.length && c?.finishReason === 'MAX_TOKENS') throw { code: 'truncated', message: 'MAX_TOKENS' };
     return (c?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
   }
   const content = [];
@@ -2170,7 +2172,7 @@ async function callAI(pv, images, text, maxTokens, signal) {
     const msg = String(j?.error?.message || '');
     throw { code: r.status === 401 ? 'bad_key' : r.status === 429 ? 'rate_limited' : r.status === 529 || r.status >= 500 ? 'busy' : /credit|balance|billing/i.test(msg) ? 'no_credit' : 'api_error', message: `${r.status} ${msg}`.trim() };
   }
-  if (j.stop_reason === 'max_tokens') throw { code: 'truncated', message: 'max_tokens' };
+  if (images.length && j.stop_reason === 'max_tokens') throw { code: 'truncated', message: 'max_tokens' };
   if (j.stop_reason === 'refusal') throw { code: 'api_error', message: 'refusal' };
   if (j.stop_reason === 'schema_enforcement_failed') throw { code: 'invalid_json', message: 'schema' };
   const texts = (j.content || []).filter(c => c.type === 'text').map(c => c.text);
