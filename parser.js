@@ -55,19 +55,44 @@
     return `${y}-${pad(m)}-${pad(d)}`;
   }
 
-  function findDate(lines) {
-    for (const l of lines) {
+  // OCRで取り違えやすい数字（感熱紙の 0 が 9・6・8 に、1 が 7 に読まれるなど）
+  const DIGIT_ALT = { '0': '968', '9': '0', '6': '05', '8': '036', '1': '7', '7': '1', '3': '8', '5': '6' };
+  const WD = '日月火水木金土';
+  function dateCands(ys, ms, ds) {
+    // 月・日の各桁を取り違え候補に置き換えた組み合わせ（置き換えた数も数える）
+    const out = [];
+    const alts = str => { let res = [{ s: '', n: 0 }]; for (const ch of str) { const nx = []; for (const r of res) { nx.push({ s: r.s + ch, n: r.n }); for (const a of (DIGIT_ALT[ch] || '')) nx.push({ s: r.s + a, n: r.n + 1 }); } res = nx; } return res; };
+    for (const m of alts(ms)) for (const d of alts(ds)) { const r = validDate(+ys, +m.s, +d.s); if (r) out.push({ r, n: m.n + d.n }); }
+    return out;
+  }
+  function pickDate(ys, ms, ds, wdCh, today) {
+    let y = +ys; if (y > 2100) y = +('20' + String(ys).slice(2));   // 2926 → 2026（0を9と誤認）
+    const future = r => today && r > today;
+    const wdOk = r => !wdCh || WD[new Date(r + 'T00:00:00').getDay()] === wdCh;
+    const cands = dateCands(String(y), ms, ds).filter(c => !future(c.r));
+    if (!cands.length) return '';
+    const orig = cands.find(c => c.n === 0);
+    if (orig && wdOk(orig.r)) return orig.r;
+    const byWd = cands.filter(c => wdCh && wdOk(c.r)).sort((a, b) => a.n - b.n);
+    if (byWd.length && (byWd.length === 1 || byWd[0].n < byWd[1].n)) return byWd[0].r;
+    if (orig) return orig.r;
+    // 曜日で決められないとき：先頭の 9・6・8 を 0 に戻すだけで正しい日付になるものを優先
+    const lead = cands.filter(c => c.n === 1).sort((a, b) => a.n - b.n);
+    return lead.length ? lead[0].r : '';
+  }
+  function findDate(lines, today) {
+    if (today === undefined) { const t = new Date(); today = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate() + 1)}`; }
+    for (const raw of lines) {
+      const l = raw.replace(/[Zz<]\s*(?=0\d{2}\s*[年/.\-])/g, '2').replace(/(\d)[Oo](?=\d|\s*[月日/])/g, '$10').replace(/(^|[^\d])[Oo](?=\d\s*[月日])/g, '$10');
       let m;
-      if ((m = l.match(/(2\d{3})\s*[年/.\-]\s*(\d{1,2})\s*[月/.\-]\s*(\d{1,2})/))) {
-        let y = +m[1]; if (y > 2100) y = +('20' + m[1].slice(2));   // 2926 → 2026（0を9と誤認）
-        const r = validDate(y, +m[2], +m[3]); if (r) return r;
+      if ((m = l.match(/(2\d{3})\s*[年/.\-]\s*(\d{1,2})\s*[月/.\-]\s*(\d{1,2})\s*日?\s*[(（]?\s*([日月火水木金土])?/))) {
+        const r = pickDate(m[1], m[2], m[3], m[4], today); if (r) return r;
       }
-      if ((m = l.match(/(?:令和|R)\s*(\d{1,2}|元)\s*[年/.\-]\s*(\d{1,2})\s*[月/.\-]\s*(\d{1,2})/))) {
-        const y = 2018 + (m[1] === '元' ? 1 : +m[1]);
-        const r = validDate(y, +m[2], +m[3]); if (r) return r;
+      if ((m = l.match(/(?:令和|R)\s*(\d{1,2}|元)\s*[年/.\-]\s*(\d{1,2})\s*[月/.\-]\s*(\d{1,2})\s*日?\s*[(（]?\s*([日月火水木金土])?/))) {
+        const r = pickDate(String(2018 + (m[1] === '元' ? 1 : +m[1])), m[2], m[3], m[4], today); if (r) return r;
       }
-      if ((m = l.match(/(?:^|[^\d])(\d{2})\s*[/.]\s*(\d{1,2})\s*[/.]\s*(\d{1,2})(?!\d)/))) {
-        const r = validDate(2000 + +m[1], +m[2], +m[3]); if (r) return r;
+      if ((m = l.match(/(?:^|[^\d])(\d{2})\s*[/.]\s*(\d{1,2})\s*[/.]\s*(\d{1,2})(?!\d)\s*[(（]?\s*([日月火水木金土])?/))) {
+        const r = pickDate(String(2000 + +m[1]), m[2], m[3], m[4], today); if (r) return r;
       }
     }
     return '';
@@ -289,9 +314,9 @@
     return w ? [w, ...rest].join(' ') : store;
   }
 
-  function parseReceipt(text) {
+  function parseReceipt(text, opt = {}) {
     const lines = String(text || '').split(/\r?\n/).map(normalizeLine).filter(l => l.length);
-    const date = findDate(lines);
+    const date = findDate(lines, opt.today);
     const store = findStore(lines);
     const total = findTotal(lines);
     const items = parseItems(lines, total.index, lines.find(l => l.replace(/\s{2,}/g, ' ') === store))
@@ -299,7 +324,7 @@
     return { date, store: fixStore(store), total: total.value == null ? '' : total.value, totalSure: !!total.sure, items, lines };
   }
 
-  const api = { parseReceipt, normalizeLine, trailingAmount, fixName, fixStore };
+  const api = { parseReceipt, normalizeLine, trailingAmount, fixName, fixStore, findDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReceiptParser = api;
 })(typeof self !== 'undefined' ? self : this);

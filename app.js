@@ -574,6 +574,7 @@ function syncCard() {
     return `<div class="panel sync-card" id="sync-card">
       <div class="sc-head"><b>データ共有</b><span class="sync-st ${badge[0]}">${esc(badge[1])}</span></div>
       <p class="sc-line">${devs.length ? `${esc(devs.join('・'))}と自動で共有しています。` : 'クラウドで自動共有しています。'}<br><span class="label">最終同期：${last ? dt(last) : 'まだ'}${pend ? `・未送信 ${pend}件` : ''}</span></p>
+      ${keepLine()}
       ${k.state === 'fail' || k.state === 'offline' ? `<p class="sc-msg ${k.state === 'fail' ? 'fail' : 'waiting'}">${esc(k.msg || '')}${k.fix ? `<br><b>対処：</b>${esc(k.fix)}` : ''}</p>` : ''}
       <button class="wide" style="margin-top:8px" data-act="cloud-now">今すぐ同期</button>
       ${cf ? `<div class="banner red" style="margin:8px 0 0">2人が別々に直した記録が ${cf} 件あります。どちらを残すか選んでください。<br><button data-act="conflicts">選ぶ</button></div>` : ''}</div>`;
@@ -968,10 +969,10 @@ async function cloudFetch(url, opt) {
 const CLOUD_ERR = {
   offline: ['インターネットにつながっていません。記録はこの端末に保存してあります。', 'つながると自動で送ります。'],
   auth: ['クラウドのキー（Publishable key）が正しくありません。', '「設定 → クラウドで自動共有」で、SupabaseのPublishable key（または anon public キー）を貼り直してください。'],
-  url: ['クラウドの住所（Project URL）が見つかりません。', '「設定 → クラウドで自動共有」で、Project URL（https://〜.supabase.co）を確認してください。Supabaseのプロジェクトが一時停止していないかも確認してください。'],
+  url: ['クラウドの住所（Project URL）が見つかりません。', '「設定 → クラウドで自動共有」で、Project URL（https://〜.supabase.co）を確認してください。止まっていたら、Supabaseの管理画面でプロジェクト「kakeibo」を開き「Resume project」を押すと、記録はそのまま戻ります（止まってから1年以内）。'],
   table: ['クラウドの準備（SQL）がまだ済んでいません。', '「設定 → クラウドで自動共有 → 準備用SQLをコピー」で、SupabaseのSQL Editorに貼り付けて実行してください。'],
   policy: ['クラウドの読み書きの設定（SQL）が正しくありません。', '準備用SQLを、SupabaseのSQL Editorでもう一度実行してください。'],
-  server: ['クラウドが一時的に応答しませんでした。', 'しばらくすると自動でやり直します。Supabaseのプロジェクトが一時停止している場合は、管理画面から再開してください。'],
+  server: ['クラウドが一時的に応答しませんでした。', 'しばらくすると自動でやり直します。続くときはクラウドが休止しているかもしれません。止まっていたら、Supabaseの管理画面でプロジェクト「kakeibo」を開き「Resume project」を押すと、記録はそのまま戻ります（止まってから1年以内）。'],
 };
 function setCloud(state, extra) {
   local.cloudState = { state, at: Date.now(), ...(extra || {}) }; saveLocal();
@@ -1032,6 +1033,7 @@ async function cloudSync({ manual = false } = {}) {
         pushed += chunk.length;
       }
       s.sentUpto = start; s.lastOk = Date.now(); saveLocal();
+      keepaliveCheck();
       setCloud('ok', { pulled: changed, pushed });
       if (changed) { rerender(); if (!manual) toast(`ほかの端末の変更を${changed}件反映しました`); }
       if (manual) toast(changed || pushed ? `同期しました（受け取り${changed}件・送信${pushed}件）` : '最新の状態です');
@@ -1044,6 +1046,34 @@ async function cloudSync({ manual = false } = {}) {
     } finally { cloudBusy = null; }
   })();
   return cloudBusy;
+}
+/* ---------- クラウドの休止の見張り ----------
+   Supabase無料プランは、7日間ほとんど使われないとプロジェクトを休止する。
+   GitHubの定期実行（.github/workflows/keep-cloud-awake.yml）が1日3回、別の場所（keepalive-ping）に小さな記録を書く。
+   ここではその記録の時刻を読み、「自動の見張り」が動いているか、休止の目安がいつかを表示する。 */
+const KA_ROOM = 'keepalive-ping', DAY = 86400000;
+let kaBusy = false;
+async function keepaliveCheck(force = false) {
+  if (!cloudOn() || kaBusy) return;
+  const k = local.keepalive || {};
+  if (!force && k.checked && Date.now() - k.checked < 30 * 60000) return;
+  kaBusy = true;
+  try {
+    const res = await cloudFetch(`${cloudBase()}?select=updated_at&room=eq.${KA_ROOM}&id=eq.ping`, { headers: cloudHeaders(KA_ROOM) });
+    const rows = await res.json();
+    local.keepalive = { at: Number(rows && rows[0] && rows[0].updated_at) || 0, checked: Date.now() }; saveLocal();
+    const c = $('#sync-card'); if (c) c.outerHTML = syncCard();
+  } catch (e) { /* 見張りの確認に失敗しても家計簿の同期には影響させない */ }
+  finally { kaBusy = false; }
+}
+function keepLine() {
+  if (!cloudOn()) return '';
+  const ka = (local.keepalive || {}).at || 0, now = Date.now();
+  if (ka && now - ka < 2 * DAY) return `<p class="label" style="margin:6px 0 0">自動の見張り：${dt(ka)} ✓　クラウドが休止する心配はありません</p>`;
+  const lastAct = Math.max(ka, cs().lastOk || 0);
+  const stop = lastAct ? `休止の目安は <b>${md(lastAct + 7 * DAY)}ごろ</b>（最後の利用から7日）です。家計簿を開いて同期すると延びます。` : '';
+  if (ka) return `<p class="sc-msg waiting" style="margin:6px 0 0">自動の見張りが${Math.floor((now - ka) / DAY)}日動いていません（最後：${dt(ka)}）。${stop}<br><b>対処：</b>GitHubのリポジトリの「Actions」で「家計簿クラウドを起こしておく」を開き、止まっていれば有効にして「Run workflow」を押してください。</p>`;
+  return `<p class="label" style="margin:6px 0 0">自動の見張り：まだ動いていません。${stop}</p>`;
 }
 function scheduleCloud(ms = 2000) { if (!cloudOn()) return; clearTimeout(cloudTimer); cloudTimer = setTimeout(() => cloudSync(), ms); }
 // 記録を保存したら、少し待ってから自動で送る
@@ -1078,6 +1108,7 @@ function cloudPanel() {
   const devs = st.all('device').map(d => esc(d.name) + (d.device === local.device ? '（この端末）' : '')).join('・');
   return `<div class="panel" id="s-cloud"><h2>クラウドで自動共有</h2>
     ${on ? `<p>状態：<b>${esc(CLOUD_JP[s.state] || '—')}</b><br>最終同期：${cs().lastOk ? dt(cs().lastOk) : 'まだ'}・未送信 ${cloudPending()}件<br><span class="label">共有している端末：${devs || 'この端末'}</span></p>
+      ${keepLine()}
       ${s.msg ? `<p class="note">${esc(s.msg)}${s.fix ? `<br><b>対処：</b>${esc(s.fix)}` : ''}</p>` : ''}
       <p class="sub">ほかの端末（奥さまのスマホ・PCなど）を加えるときは、下の「端末を追加する」から招待します。招待コードに接続先も入るので、相手は確認番号を入れるだけで済みます。</p>
       <div class="actions"><button class="primary" data-act="cloud-now">今すぐ同期</button><button data-act="share-check">共有のチェック</button></div>
@@ -2028,7 +2059,8 @@ function aiPrompt(n) {
 - 半角カタカナは全角にし、略された品名は一般的な名前に直す（例：ｷﾞｭｳﾆｭｳ→牛乳）。確信がなければ印字どおりにする。
 - 読めない数量は null。推測で埋めない。読み取りに自信がない項目は confidence を低く（0.6未満）する。
 - category は次のどれか1つ：${CAT_LIST.join('、')}、${C.UNCAT}。スーパーの食品は食費、洗剤・ティッシュ等は日用品、薬は医療費、飲食店での飲食は外食。迷ったら${C.UNCAT}。
-- 和暦は西暦に直す（令和7年＝2025年）。`;
+- 和暦は西暦に直す（令和7年＝2025年）。
+- 最後に確かめる：items の amount の合計（値引き込み）が total と合うか（外税の店は合計＋消費税＝total）。合わないときは画像を読み直す。それでも合わなければ total の confidence を下げる。日付は印字された曜日と矛盾しないか確かめる。`;
 }
 function cleanAI(o) {
   const int = v => { const n = typeof v === 'number' ? v : parseYen(v); return Number.isFinite(n) ? Math.round(n) : null; };
@@ -2055,7 +2087,11 @@ function applyResult(r, how) {
   const low = (k, ok, msg) => { $('#h-' + k).textContent = ok ? '' : msg; };
   low('date', r.date && r.cf.date >= 0.7, r.date ? '読み取りに自信がありません。確認してください' : '読み取れませんでした。入力してください');
   low('store', r.store && r.cf.store >= 0.7, r.store ? '読み取りに自信がありません' : '読み取れませんでした');
-  low('total', r.total != null && r.cf.total >= 0.7, r.total == null ? '読み取れませんでした。入力してください' : '読み取りに自信がないか、他の行と一致しません。確認してください');
+  // 品目の合計（値引き込み）と支払合計が合わないときは、合計欄に確認の印を出す（外税なら品目の合計＋消費税＝合計）
+  const amts = r.items.map(it => it.amount), allNum = amts.length > 0 && amts.every(a => typeof a === 'number');
+  const sumAmt = allNum ? amts.reduce((a, b) => a + b, 0) : 0;
+  const sumOk = r.total == null || !allNum || Math.abs(sumAmt - r.total) <= 1 || (r.tax != null && Math.abs(sumAmt + r.tax - r.total) <= 1);
+  low('total', r.total != null && r.cf.total >= 0.7 && sumOk, r.total == null ? '読み取れませんでした。入力してください' : '読み取りに自信がないか、他の行と一致しません。確認してください');
   renderItems();
   const flagged = ed.items.filter(x => x.flag).length;
   const pre = how !== 'AI' && fallbackWhy ? `${fallbackWhy}ため、` : ''; fallbackWhy = '';
@@ -2092,6 +2128,17 @@ async function postJSON(url, headers, body, signal) {
   const j = await r.json().catch(() => ({}));
   return { r, j };
 }
+// AIに返させるJSONの形（Claudeでは output_config.format で形を固定する）
+const RECEIPT_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['date', 'store', 'total', 'tax', 'items', 'confidence'],
+  properties: {
+    date: { type: ['string', 'null'] }, store: { type: ['string', 'null'] }, total: { type: ['integer', 'null'] }, tax: { type: ['integer', 'null'] },
+    items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'qty', 'amount', 'category', 'confidence'],
+      properties: { name: { type: 'string' }, qty: { type: ['integer', 'null'] }, amount: { type: 'integer' }, category: { type: 'string' }, confidence: { type: 'number' } } } },
+    confidence: { type: 'object', additionalProperties: false, required: ['date', 'store', 'total'],
+      properties: { date: { type: 'number' }, store: { type: 'number' }, total: { type: 'number' } } },
+  },
+};
 // images: Blob[]（空なら文字だけの接続テスト）
 async function callAI(pv, images, text, maxTokens, signal) {
   const key = keyOf(pv), model = modelOf(pv);
@@ -2100,25 +2147,34 @@ async function callAI(pv, images, text, maxTokens, signal) {
     for (const b of images) parts.push({ inline_data: { mime_type: 'image/jpeg', data: await blobB64(b) } });
     parts.push({ text });
     const { r, j } = await postJSON(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': key },
-      { contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: maxTokens, ...(images.length ? { responseMimeType: 'application/json' } : {}) } }, signal);
+      { contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: images.length ? Math.max(maxTokens, 16000) : maxTokens, ...(images.length ? { responseMimeType: 'application/json' } : {}) } }, signal);
     if (!r.ok) {
       const st = String(j?.error?.status || ''), msg = String(j?.error?.message || '');
-      throw { code: r.status === 400 && /API_KEY|api key/i.test(msg + st) || r.status === 401 || r.status === 403 ? 'bad_key' : r.status === 429 ? 'rate_limited' : r.status >= 500 ? 'busy' : /billing|quota/i.test(msg) ? 'no_credit' : 'api_error', message: msg };
+      throw { code: r.status === 400 && /API_KEY|api key/i.test(msg + st) || r.status === 401 || r.status === 403 ? 'bad_key' : r.status === 429 ? 'rate_limited' : r.status >= 500 ? 'busy' : /billing|quota/i.test(msg) ? 'no_credit' : 'api_error', message: `${r.status} ${msg}`.trim() };
     }
     const c = j?.candidates?.[0];
     if (!c && j?.promptFeedback?.blockReason) throw { code: 'api_error', message: 'blocked' };
-    return (c?.content?.parts || []).map(p => p.text || '').join('');
+    // 考える分も出力の上限に数えられるため、上限で切れたときは答えが途中で終わっている
+    if (c?.finishReason === 'MAX_TOKENS') throw { code: 'truncated', message: 'MAX_TOKENS' };
+    return (c?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
   }
   const content = [];
   for (const b of images) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await blobB64(b) } });
   content.push({ type: 'text', text });
-  const { r, j } = await postJSON('https://api.anthropic.com/v1/messages', { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    { model, max_tokens: maxTokens, messages: [{ role: 'user', content }] }, signal);
+  // 画像の読み取りでは：答えの形をJSONに固定し、考える分を含めて出力の上限に十分な余裕を持たせる。
+  // （Sonnet 5.5・Haiku 5.5 は自動で考えてから答えるため、上限4000では答えが途中で切れることがあった）
+  const body = { model, max_tokens: images.length ? Math.max(maxTokens, 16000) : maxTokens, messages: [{ role: 'user', content }] };
+  if (images.length) body.output_config = { effort: 'medium', format: { type: 'json_schema', schema: RECEIPT_SCHEMA } };
+  const { r, j } = await postJSON('https://api.anthropic.com/v1/messages', { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body, signal);
   if (!r.ok) {
     const msg = String(j?.error?.message || '');
-    throw { code: r.status === 401 ? 'bad_key' : r.status === 429 ? 'rate_limited' : r.status === 529 || r.status >= 500 ? 'busy' : /credit|balance|billing/i.test(msg) ? 'no_credit' : 'api_error', message: msg };
+    throw { code: r.status === 401 ? 'bad_key' : r.status === 429 ? 'rate_limited' : r.status === 529 || r.status >= 500 ? 'busy' : /credit|balance|billing/i.test(msg) ? 'no_credit' : 'api_error', message: `${r.status} ${msg}`.trim() };
   }
-  return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  if (j.stop_reason === 'max_tokens') throw { code: 'truncated', message: 'max_tokens' };
+  if (j.stop_reason === 'refusal') throw { code: 'api_error', message: 'refusal' };
+  if (j.stop_reason === 'schema_enforcement_failed') throw { code: 'invalid_json', message: 'schema' };
+  const texts = (j.content || []).filter(c => c.type === 'text').map(c => c.text);
+  return images.length ? (texts[texts.length - 1] || '') : texts.join('');
 }
 function parseJSONText(t) {
   const a = t.indexOf('{'), b = t.lastIndexOf('}');
@@ -2129,8 +2185,8 @@ async function readViaAPI(img) {
   const pv = provider();
   const imgs = await receiptImages(img, 3, 2576, 3);
   aiCtl = new AbortController();
-  const timer = setTimeout(() => aiCtl?.abort(), 120000);
-  setStatus(`AI（${PROVIDERS[pv].name.replace(/（.*/, '')}）で読み取り中…（10〜30秒ほど）`, { busy: true, acts: [['stop', '中止']] });
+  const timer = setTimeout(() => aiCtl?.abort(), 180000);
+  setStatus(`AI（${PROVIDERS[pv].name.replace(/（.*/, '')}）で読み取り中…（10〜60秒ほど）`, { busy: true, acts: [['stop', '中止']] });
   try {
     const text = await callAI(pv, imgs, aiPrompt(imgs.length) + '\nJSONだけを返してください。', 4000, aiCtl.signal);
     return cleanAI(parseJSONText(text));
@@ -2141,7 +2197,7 @@ async function readViaOCR(img) {
   setStatus('端末内OCRで読み取り中…（初回は準備に少し時間がかかります）', { busy: true });
   const res = await window.KOCR.OCR.recognize(window.KOCR.prepCanvas(img), () => {});
   const text = typeof res === 'string' ? res : res.text, lines = typeof res === 'string' ? [] : (res.lines || []);
-  const p = window.ReceiptParser.parseReceipt(text);
+  const p = window.ReceiptParser.parseReceipt(text, { today: today() });
   $('#e-raw').textContent = text; $('#e-rawbox').hidden = false;
   const norm = t => window.ReceiptParser.normalizeLine(t).replace(/\s/g, '');
   const conf = lines.map(l => ({ t: norm(l.text || ''), c: l.confidence }));
@@ -2171,10 +2227,11 @@ async function readReceipt(mode) {
     aiCtl = null;
     if (mode !== 'ocr') {
       if (e?.code === 'cancelled') { setStatus('中止しました。手入力するか、読み直してください。', { acts: [['retry-ai', 'AIで読み直す'], ['retry-ocr', '端末内OCRで読む']] }); return; }
-      const why = { rate_limited: 'AIの利用回数の上限に達しました', not_granted: 'AIの利用が許可されませんでした', image_rejected: '画像をAIに送れませんでした', invalid_json: 'AIの答えを読み取れませんでした',
+      const why = { rate_limited: 'AIの利用回数の上限に達しました', not_granted: 'AIの利用が許可されませんでした', image_rejected: '画像をAIに送れませんでした', invalid_json: 'AIの答えを読み取れませんでした', truncated: 'AIの答えが途中で切れました',
         bad_key: 'APIキーが正しくありません（設定で確認してください）', no_credit: 'APIの残高や利用枠が足りません', busy: 'AIが混み合っています', offline: '通信できませんでした', api_error: 'AIでエラーが起きました' }[e?.code] || 'AIが使えませんでした';
       setStatus(`${why}。端末内OCRに切り替えます…`, { busy: true });
-      fallbackWhy = why;
+      // 原因を後から確かめられるよう、エラーの中身（キーは含まない）を短く添える
+      fallbackWhy = e?.message && e.code !== 'offline' ? `${why}（${String(e.message).slice(0, 80)}）` : why;
       return readReceipt('ocr');
     }
     setStatus('文字を読み取れませんでした。画像を見ながら手入力で保存できます。', { acts: aiAvailable() ? [['retry-ai', 'AIで読み直す']] : [['retry-ocr', 'もう一度読む']] });

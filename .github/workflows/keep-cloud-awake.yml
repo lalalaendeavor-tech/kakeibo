@@ -1,0 +1,91 @@
+# 夫婦の家計簿：共有クラウド（Supabase 無料プラン）が「7日間ほとんど使われていない」として
+# 休止しないよう、1日3回、クラウドに小さな「見張りの記録」を書き込みます。
+# 家計簿アプリはこの記録を読んで「自動の見張り：○/○ ○:○○ ✓」と表示します。
+#
+# 接続先は、このリポジトリの config.js（公開して問題ない Publishable key）から読みます。
+# 別の接続先を使いたいときだけ、Settings → Secrets and variables → Actions に
+# SUPABASE_URL と SUPABASE_KEY を登録してください（secret キーは使わないでください）。
+name: 家計簿クラウドを起こしておく
+
+on:
+  schedule:
+    # 日本時間のおよそ 8:17・16:17・0:17（GitHub の混み具合で遅れることがあります）
+    - cron: '17 23,7,15 * * *'
+  workflow_dispatch: {}   # Actions の画面から「Run workflow」で、すぐ試せます
+
+permissions:
+  contents: write   # 下の「GitHub の60日ルール対策」で、まれに小さな記録ファイルを書くため
+
+concurrency: keep-cloud-awake
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Supabase に見張りの記録を書き込む
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          node - <<'EOF'
+          const fs = require('fs');
+          let url = process.env.SUPABASE_URL, key = process.env.SUPABASE_KEY;
+          if (!url || !key) {
+            try {
+              const window = {};
+              new Function('window', fs.readFileSync('config.js', 'utf8'))(window);
+              const c = window.KAKEIBO_CLOUD || {};
+              url = c.url; key = c.anon;
+            } catch (e) { console.error('config.js を読めませんでした: ' + e.message); }
+          }
+          if (!url || !key) { console.error('接続先が見つかりません。config.js を置くか、Secrets に SUPABASE_URL と SUPABASE_KEY を登録してください。'); process.exit(1); }
+
+          const base = String(url).replace(/\/+$/, '') + '/rest/v1/kakeibo';
+          const room = 'keepalive-ping';   // 家計簿の記録とは別の場所。家計簿の中身には触れません
+          const headers = { apikey: key, 'x-room': room, 'Content-Type': 'application/json' };
+          if (/^eyJ/.test(key)) headers.Authorization = 'Bearer ' + key;
+          const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+          (async () => {
+            let last = '';
+            for (let i = 1; i <= 3; i++) {
+              const now = Date.now();
+              try {
+                const body = [{ room, id: 'ping', data: JSON.stringify({ at: new Date(now).toISOString(), by: 'github-actions' }), updated_at: now, device: 'github-actions' }];
+                const w = await fetch(`${base}?on_conflict=room,id`, { method: 'POST', headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(body) });
+                if (!w.ok) throw new Error(`書き込み HTTP ${w.status} ${(await w.text()).slice(0, 300)}`);
+                const r = await fetch(`${base}?select=updated_at&room=eq.${room}&id=eq.ping`, { headers });
+                if (!r.ok) throw new Error(`読み取り HTTP ${r.status} ${(await r.text()).slice(0, 300)}`);
+                const rows = await r.json();
+                if (!Array.isArray(rows) || Number(rows[0] && rows[0].updated_at) !== now) throw new Error('書き込んだ記録を読み戻せませんでした: ' + JSON.stringify(rows).slice(0, 200));
+                console.log(`OK：${new Date(now).toISOString()} にクラウドへ書き込み、読み戻しました。`);
+                return;
+              } catch (e) {
+                last = e.message;
+                console.log(`${i}回目：うまくいきませんでした（${last}）`);
+                if (i < 3) await sleep(20000);
+              }
+            }
+            console.error('クラウドに届きませんでした。Supabase のプロジェクトが休止していないか、管理画面で確認してください。休止していたら「Resume project」で再開できます。');
+            process.exit(1);
+          })();
+          EOF
+
+      - name: GitHub の60日ルール対策（40日更新がないときだけ小さな記録を書く）
+        # 公開リポジトリでは、60日間更新がないと GitHub がこの定期実行を自動で止めます。
+        # そうならないよう、最後の更新から40日たったら .github/keepalive.txt に日付を書いて保存します。
+        run: |
+          last=$(git log -1 --format=%ct)
+          age=$(( ( $(date +%s) - last ) / 86400 ))
+          echo "このリポジトリの最後の更新から ${age} 日"
+          if [ "$age" -ge 40 ]; then
+            date -u +%Y-%m-%dT%H:%M:%SZ > .github/keepalive.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/keepalive.txt
+            git commit -m "定期実行が止まらないよう日付を記録"
+            git push
+          fi
