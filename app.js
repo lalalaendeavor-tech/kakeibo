@@ -495,7 +495,7 @@ $('#v-settings').addEventListener('click', async e => {
     catch (err) {
       const why = { bad_key: 'キーが正しくありません', no_credit: '残高や利用枠が足りません（課金の設定を確認してください）', offline: '通信できませんでした', busy: 'AIが混み合っています（キーは保存しました）', rate_limited: '回数の上限に達しています（キーは保存しました）' }[err?.code] || 'エラーが起きました';
       if (err?.code === 'busy' || err?.code === 'rate_limited') saveLocal(); else local[P.keyName] = old;
-      $('#k-msg').textContent = why + '。';
+      $('#k-msg').textContent = why + (err?.message ? `（詳細：${err.message}${navigator.onLine === false ? '／この端末はオフライン' : ''}）` : '') + '。';
     }
   }
   if (a === 'key-del' && await confirmBox(`このスマホから ${PROVIDERS[provider()].name} のAPIキーを消します。`, '消す')) { local[PROVIDERS[provider()].keyName] = ''; saveLocal(); renderSettings(); }
@@ -2128,9 +2128,22 @@ const blobB64 = b => new Promise((res, rej) => { const fr = new FileReader(); fr
 async function postJSON(url, headers, body, signal) {
   let r;
   try { r = await fetch(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }); }
-  catch (e) { throw { code: e?.name === 'AbortError' ? 'cancelled' : 'offline' }; }
+  catch (e) { throw { code: e?.name === 'AbortError' ? 'cancelled' : 'offline', message: String(e?.message || e || '').slice(0, 80) }; }
   const j = await r.json().catch(() => ({}));
   return { r, j };
+}
+// Gemini：ヘッダーでキーを渡すと事前の確認通信（CORSのプリフライト）が起きる。端末やブラウザの設定でそれが通らないときに備え、
+// 事前の確認が要らない形（キーはURL、本文は text/plain）でもう一度送る
+async function postGemini(url, key, body, signal) {
+  try { return await postJSON(url, { 'x-goog-api-key': key }, body, signal); }
+  catch (e) {
+    if (e?.code !== 'offline') throw e;
+    let r;
+    try { r = await fetch(`${url}?key=${encodeURIComponent(key)}`, { method: 'POST', signal, headers: { 'content-type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body) }); }
+    catch (e2) { throw { code: e2?.name === 'AbortError' ? 'cancelled' : 'offline', message: `${e.message || ''} / ${String(e2?.message || e2 || '').slice(0, 60)}` }; }
+    const j = await r.json().catch(() => ({}));
+    return { r, j };
+  }
 }
 // AIに返させるJSONの形（Claudeでは output_config.format で形を固定する）
 const RECEIPT_SCHEMA = {
@@ -2150,7 +2163,7 @@ async function callAI(pv, images, text, maxTokens, signal) {
     const parts = [];
     for (const b of images) parts.push({ inline_data: { mime_type: 'image/jpeg', data: await blobB64(b) } });
     parts.push({ text });
-    const { r, j } = await postJSON(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': key },
+    const { r, j } = await postGemini(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, key,
       { contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: images.length ? Math.max(maxTokens, 16000) : maxTokens, ...(images.length ? { responseMimeType: 'application/json' } : {}) } }, signal);
     if (!r.ok) {
       const st = String(j?.error?.status || ''), msg = String(j?.error?.message || '');
@@ -2235,7 +2248,7 @@ async function readReceipt(mode) {
         bad_key: 'APIキーが正しくありません（設定で確認してください）', no_credit: 'APIの残高や利用枠が足りません', busy: 'AIが混み合っています', offline: '通信できませんでした', api_error: 'AIでエラーが起きました' }[e?.code] || 'AIが使えませんでした';
       setStatus(`${why}。端末内OCRに切り替えます…`, { busy: true });
       // 原因を後から確かめられるよう、エラーの中身（キーは含まない）を短く添える
-      fallbackWhy = e?.message && e.code !== 'offline' ? `${why}（${String(e.message).slice(0, 80)}）` : why;
+      fallbackWhy = e?.message ? `${why}（${String(e.message).slice(0, 80)}）` : why;
       return readReceipt('ocr');
     }
     setStatus('文字を読み取れませんでした。画像を見ながら手入力で保存できます。', { acts: aiAvailable() ? [['retry-ai', 'AIで読み直す']] : [['retry-ocr', 'もう一度読む']] });
