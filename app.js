@@ -274,6 +274,10 @@ function renderInput() {
       <label class="btn primary" for="f-cam">レシートを撮影<input type="file" id="f-cam" accept="image/*" capture="environment"></label>
       <label class="btn" for="f-pick">画像から<input type="file" id="f-pick" accept="image/*"></label>
     </div>
+    <div class="more top4">
+      <button data-act="detail">明細つきで手入力</button><button data-act="income">収入</button>
+      <button data-act="saving">先取り貯蓄</button><button data-act="furusato">ふるさと納税</button>
+    </div>
     <div class="panel">
       <h2 style="margin-bottom:8px">手入力（金額 → カテゴリで保存）</h2>
       ${tpls.length ? `<div class="chips" aria-label="よく使う店・品目">${tpls.map((t, i) => `<button class="${t.id ? 'pin' : ''}" data-tpl="${i}">${t.id ? '★ ' : ''}${esc(t.label || t.store)}・${esc(t.cat)}${t.amount ? ` ${yen(t.amount)}` : ''}</button>`).join('')}</div>` : ''}
@@ -283,8 +287,6 @@ function renderInput() {
       ${tiles('needs')}${tiles('wants')}${tiles('special')}
     </div>
     <div class="more">
-      <button data-act="detail">明細つきで手入力</button><button data-act="income">収入</button>
-      <button data-act="saving">先取り貯蓄</button><button data-act="furusato">ふるさと納税</button>
       <button data-act="import" style="grid-column:1/-1">カード・銀行の明細CSVを取り込む</button>
     </div>`;
   renderInput.tpls = tpls;
