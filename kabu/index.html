@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>株価判定</title>
+<meta name="description" content="日本株・米国株を5軸100点と理論株価で判定し、割安株を探すアプリ">
+<meta name="theme-color" content="#e4002b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="株価判定">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#6b6b6b,#a3a3a3);--line:light-dark(#e3e3e3,#2c2c2c);--soft:light-dark(#f4f4f4,#1a1a1a);--card:light-dark(#fff,#151515);--red:#e4002b;--good:light-dark(#0a7d3b,#3ecf7a);--bad:light-dark(#c0002a,#ff5a73);--up:light-dark(#c0002a,#ff5a73);--down:light-dark(#0a6cc2,#5aa9ff)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--soft);color:var(--ink);font:16px/1.5 -apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;display:flex;align-items:center;gap:10px;min-height:52px}
+.top h1{font-size:20px;margin:0;flex:1;font-weight:800}
+.top button{border:0;background:none;color:var(--red);font-weight:700;font-size:16px;padding:8px 4px;min-height:44px;cursor:pointer}
+main{max-width:760px;margin:0 auto;padding:12px 12px 24px}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;border:0;background:none;color:var(--mut);padding:8px 0 6px;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:56px;cursor:pointer}
+.tabs button[aria-current=true]{color:var(--red)}
+.tabs svg{width:26px;height:26px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+h2{font-size:17px;margin:18px 4px 6px;font-weight:800}
+.hint{color:var(--mut);font-size:13px}
+.search{position:relative}
+.search input{width:100%;border:0;background:var(--card);border-radius:12px;padding:13px 14px 13px 42px;font-size:17px;min-height:50px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.search svg{position:absolute;left:13px;top:14px;width:22px;height:22px;color:var(--mut)}
+.sugg{background:var(--card);border-radius:12px;margin-top:6px;overflow:hidden}
+.sugg button{display:flex;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 14px;gap:10px;align-items:baseline;min-height:48px;cursor:pointer}
+.sugg b{min-width:4.2em}
+.stock{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;text-align:start;border:0;background:var(--card);border-radius:14px;padding:12px 14px;margin:8px 0;box-shadow:0 1px 2px rgba(0,0,0,.06);cursor:pointer}
+.stock .nm{font-weight:700;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stock .cd{font-size:12px;color:var(--mut)}
+.stock .pr{text-align:end;font-weight:800;font-size:17px;font-variant-numeric:tabular-nums}
+.stock .ch{text-align:end;font-size:13px;font-weight:700}
+.up{color:var(--up)}.down{color:var(--down)}
+.good{color:var(--good)}.bad{color:var(--bad)}
+.badge{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:24px;padding:0 7px;border-radius:7px;color:#fff;font-weight:800;font-size:14px}
+.mini{grid-column:1/-1;display:flex;gap:4px;align-items:center;margin-top:4px}
+.mini i{flex:1;height:6px;border-radius:3px;background:var(--line);position:relative;overflow:hidden}
+.mini i b{position:absolute;inset:0 auto 0 0;border-radius:3px}
+.mini span{font-size:13px;font-weight:800;min-width:5.2em}
+.seg{display:flex;background:var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:none;border-radius:8px;padding:9px 4px;font-weight:700;font-size:14px;min-height:40px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}
+.chips button{flex:none;border:1.5px solid var(--line);background:var(--card);border-radius:20px;padding:7px 14px;font-weight:700;font-size:14px;min-height:38px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.big{width:100%;border:0;border-radius:14px;background:var(--red);color:#fff;font-weight:800;font-size:18px;padding:15px;min-height:54px;margin-top:10px;cursor:pointer}
+.big:disabled{opacity:.5}
+.btn{border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px;font-weight:700;min-height:44px;cursor:pointer}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 2px;min-height:48px}
+.switch input{width:48px;height:28px;accent-color:var(--red)}
+.status{margin:10px 4px;font-size:14px;color:var(--mut)}
+.status.err{color:var(--bad);font-weight:600}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--red);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+/* detail */
+.dhead .nm{font-size:20px;font-weight:800;margin:0}
+.dprice{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:6px}
+.score{display:flex;align-items:center;gap:14px}
+.score .num{font-size:56px;font-weight:800;line-height:1}
+.meter{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:10px 0 2px;position:relative}
+.meter span{height:100%}
+.meter i{position:absolute;top:-4px;width:3px;height:16px;background:var(--ink);border-radius:2px}
+.ax{padding:9px 0;border-top:1px solid var(--line)}
+.ax:first-child{border-top:0}
+.ax .h{display:flex;justify-content:space-between;font-weight:700}
+.ax .t{height:8px;border-radius:4px;background:var(--line);margin:6px 0 3px;overflow:hidden}
+.ax .t b{display:block;height:100%;border-radius:4px}
+.vb{display:grid;grid-template-columns:7.2em minmax(0,1fr) 5.8em;gap:8px;align-items:center;font-size:14px;margin:7px 0}
+.vb .t{height:20px;background:var(--soft);border-radius:4px;position:relative}
+.vb .t b{display:block;height:100%;border-radius:4px}
+.vb .t u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.vb .v{text-align:end;font-weight:700;font-variant-numeric:tabular-nums}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.kv div{padding:8px 0;border-bottom:1px solid var(--line)}
+.kv b{display:block;font-size:18px}
+.kv span{font-size:12px;color:var(--mut)}
+details summary{font-weight:800;cursor:pointer;min-height:40px;display:flex;align-items:center}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:7px 5px;border-bottom:1px solid var(--line);text-align:start}
+td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.sens td{text-align:center;color:#111;font-size:12px;padding:6px 2px}
+.prm{margin:10px 0}.prm .h{display:flex;justify-content:space-between;font-size:14px}.prm input{width:100%;accent-color:var(--red)}
+.warn{background:light-dark(#fff4f4,#2a1416);border-radius:10px;padding:9px 12px;font-size:13px;margin:8px 0}
+.empty{text-align:center;color:var(--mut);padding:30px 10px}
+svg.chart text{font-size:11px;fill:var(--mut)}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+</head>
+<body>
+<header class="top"><button id="back" hidden aria-label="戻る">‹ 戻る</button><h1 id="title">株価判定</h1><button id="refresh">更新</button></header>
+<main id="main"></main>
+<nav class="tabs">
+<button data-v="home" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>ホーム</button>
+<button data-v="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>割安株を探す</button>
+<button data-v="compare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>比較</button>
+<button data-v="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>設定</button>
+</nav>
+
+<script>
+{
+/* ================= 設定 ================= */
+const API="https://vwslfqkntmqdbjzoqiii.supabase.co/functions/v1/kabu-data";
+const TH={JP:{per:[10,14,18,25],pbr:[.8,1.2,2,3.5],roe:[5,8,10,15],opm:[3,6,10,15],gr:[0,3,7,15],de:[30,70,120,200],div:[1.5,2.5,3.3,4]},
+          US:{per:[12,18,24,35],pbr:[1.5,3,5,8],roe:[8,12,18,25],opm:[5,10,15,25],gr:[0,5,10,20],de:[50,100,150,250],div:[.5,1.5,2.5,3.5]}};
+const DEF={JP:{tper:15,g:3,d:7,tg:1,r:6,dg:3},US:{tper:20,g:6,d:9,tg:2.5,r:8,dg:4}};
+const PDEF=[["tper","想定PER（倍）",5,50,.5],["g","FCF成長率・今後5年（%）",-5,25,.5],["d","割引率（%）",4,15,.5],["tg","永久成長率（%）",0,3.5,.25],["r","配当モデルの期待収益率（%）",3,15,.5],["dg","配当成長率（%）",0,10,.5]];
+const DEFAULT_WL=["7203.T","7974.T","6758.T","8058.T","8306.T","AAPL","MSFT","NVDA","KO"];
+const AX=["割安性","収益性","成長性","財務","配当"];
+const STOCK_TTL=6*3600e3,QUOTE_TTL=60e3;
+
+const $=i=>document.getElementById(i);
+const S={get(k,f){try{const v=localStorage.getItem("kabu2."+k);return v?JSON.parse(v):f}catch(e){return f}},set(k,v){try{localStorage.setItem("kabu2."+k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ok=v=>typeof v==="number"&&isFinite(v);
+const num=v=>{if(v===null||v===undefined||v==="")return null;const n=typeof v==="number"?v:parseFloat(String(v).replace(/[,%\s]/g,""));return isFinite(n)?n:null};
+
+let P=S.get("params",null);if(!P||!P.JP||!P.US)P=JSON.parse(JSON.stringify(DEF));
+for(const m of["JP","US"])for(const k in DEF[m])if(!ok(P[m][k]))P[m][k]=DEF[m][k];
+let fcfMode=S.get("fcfMode","latest");
+let wl=S.get("wl",DEFAULT_WL.slice());
+let db=S.get("db",{});           // symbol -> {at, d}
+let quotes=S.get("quotes",{});   // symbol -> {at, q}
+let view="home",detailSym=null,findState=S.get("find",{market:"ALL",mode:"arank",aOnly:true}),findRes=S.get("findRes",null),sortKey="total";
+
+/* ================= コード・表示 ================= */
+function norm(s){s=String(s||"").normalize("NFKC").trim().toUpperCase().replace(/\s/g,"");if(!s)return"";
+ let m=s.match(/^(\d[0-9A-Z]\d[0-9A-Z])(?:\.(?:T|JP|TYO|TSE|JPX))?$/);if(m)return m[1]+".T";
+ m=s.match(/^([A-Z]{1,5})[./]([ABC])$/);if(m)return m[1]+"-"+m[2];return s}
+const looksCode=s=>/^[0-9A-Za-z０-９Ａ-Ｚａ-ｚ.\-]{1,10}$/.test(String(s).trim());
+const mktOf=(tk,cur)=>(/\.(T|NG|FK|S)$/.test(tk)||cur==="JPY")?"JP":"US";
+const short=tk=>tk.replace(/\.T$/,"");
+function fp(v,cur){if(!ok(v))return"–";if(cur==="JPY")return(Math.abs(v)>=1000||Number.isInteger(v)?Math.round(v).toLocaleString("ja-JP"):v.toLocaleString("ja-JP",{maximumFractionDigits:1}))+"円";
+ if(cur==="USD"||!cur)return"$"+v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});return v.toLocaleString("en-US",{maximumFractionDigits:2})+" "+cur}
+function fb(v,cur){if(!ok(v))return"–";const u=cur==="JPY"?"円":cur==="USD"||!cur?"ドル":" "+cur,a=Math.abs(v);
+ if(a>=1e12)return(v/1e12).toLocaleString("ja-JP",{maximumFractionDigits:2})+"兆"+u;if(a>=1e8)return Math.round(v/1e8).toLocaleString("ja-JP")+"億"+u;return Math.round(v/1e4).toLocaleString("ja-JP")+"万"+u}
+const pc=(v,d=1,s=false)=>ok(v)?(s&&v>0?"+":"")+v.toFixed(d)+"%":"–";
+const ago=ms=>!isFinite(ms)?"–":ms<60e3?"たった今":ms<3600e3?Math.round(ms/60e3)+"分前":ms<86400e3?Math.round(ms/3600e3)+"時間前":Math.round(ms/86400e3)+"日前";
+const scColor=v=>v>=16?"#0a7d3b":v>=12?"#d4a106":v>=8?"#e07b00":"#c0002a";
+
+/* ================= 採点・理論株価 ================= */
+function sc(v,t,rev){if(!ok(v))return 10;const[a,b,c,d]=t;if(!rev)return v>=d?20:v>=c?16:v>=b?12:v>=a?8:4;if(v<=0)return 4;return v<=a?20:v<=b?16:v<=c?12:v<=d?8:4}
+const scDE=(v,t)=>!ok(v)?10:v<0?4:v===0?20:sc(v,t,true);
+function rank(s){return s>=85?["S","極めて優良・割安","#0a7d3b"]:s>=70?["A","優良・投資妙味あり","#1d4ed8"]:s>=55?["B","標準・条件次第","#b45309"]:s>=40?["C","やや割高または課題あり","#c2410c"]:["D","慎重な判断が必要","#c0002a"]}
+function dcf(f,sh,debt,cash,g,d,tg,y=5){if(!ok(f)||!ok(sh)||f<=0||sh<=0||d<=tg)return null;let pv=0,p=f;for(let t=1;t<=y;t++){p*=1+g;pv+=p/(1+d)**t}return Math.max(0,(pv+p*(1+tg)/(d-tg)/(1+d)**y+(cash||0)-(debt||0))/sh)}
+const ddm=(dps,r,g)=>!ok(dps)||dps<=0||r<=g?null:dps*(1+g)/(r-g);
+const diff=(t,c)=>ok(t)&&ok(c)&&c>0&&t>0?(t-c)/c*100:null;
+function priceOf(tk,D){const q=quotes[tk];return q&&q.q&&ok(q.q.price)?q.q:{price:D.price,change_pct:D.change_pct,price_time:D.price_date,price_status:D.price_status}}
+
+function analyze(tk,D){
+ const pq=priceOf(tk,D),price=num(pq.price);if(!ok(price)||price<=0)return null;
+ const cur=String(D.currency||(tk.endsWith(".T")?"JPY":"USD")).toUpperCase(),mk=mktOf(tk,cur),th=TH[mk],p=P[mk],notes=[];
+ const eps=num(D.eps),bps=num(D.bps);let shares=num(D.shares);const mc=num(D.market_cap);if(!ok(shares)&&ok(mc))shares=mc/price;
+ const per=ok(eps)&&eps!==0?price/eps:null,pbr=ok(bps)&&bps!==0?price/bps:null;
+ let roe=num(D.roe);if(!ok(roe)&&ok(eps)&&ok(bps)&&bps>0)roe=eps/bps*100;
+ const fin=(Array.isArray(D.financials)?D.financials:[]).map(r=>({period:String(r.period||"").slice(0,7),rev:num(r.revenue),op:num(r.operating_income)})).filter(r=>ok(r.rev)||ok(r.op));
+ let opm=num(D.op_margin);const lf=fin[fin.length-1];if(!ok(opm)&&lf&&ok(lf.rev)&&ok(lf.op)&&lf.rev)opm=lf.op/lf.rev*100;
+ let gr=num(D.revenue_growth),cagr=null;const rv=fin.filter(r=>ok(r.rev)&&r.rev>0);if(rv.length>=2)cagr=((rv[rv.length-1].rev/rv[0].rev)**(1/(rv.length-1))-1)*100;if(!ok(gr))gr=cagr;
+ const debt=num(D.total_debt),cash=num(D.total_cash);let eq=num(D.equity);if(!ok(eq)&&ok(bps)&&ok(shares))eq=bps*shares;
+ let de=num(D.debt_to_equity);if(!ok(de)&&ok(debt)&&ok(eq)&&eq!==0)de=debt/eq*100;
+ const dps=num(D.dps),dy=ok(dps)?dps/price*100:null;
+ const f3=(Array.isArray(D.fcf_3y)?D.fcf_3y:[]).map(num).filter(ok);
+ let fcf=num(D.fcf),fsrc="直近期";if(!ok(fcf)&&f3.length)fcf=f3[0];if(fcfMode==="avg3"&&f3.length>=2){fcf=f3.reduce((a,b)=>a+b,0)/f3.length;fsrc=`過去${f3.length}期平均`}
+ const finCo=D.is_bank_or_insurer===true;
+ if(D.fin_currency&&D.currency&&D.fin_currency!==D.currency)notes.push(`財務データが${D.fin_currency}建てのため、理論株価はずれることがあります。`);
+ if(finCo)notes.push("金融業（銀行・保険・証券など）のため、財務は中立（12点）、DCFは計算していません。預金などが負債に入り、比べても意味がないためです。");
+ if(D.partial)notes.push("一部の指標が取得できませんでした。取れなかった指標は中立の10点です。");
+ const sv=[sc(per,th.per,true),sc(pbr,th.pbr,true)],vS=Math.round((sv[0]+sv[1])/2),rS=sc(roe,th.roe),pS=finCo?rS:Math.round((rS+sc(opm,th.opm))/2);
+ const gS=sc(gr,th.gr),fS=finCo?12:scDE(de,th.de),dS=sc(dy,th.div),total=vS+pS+gS+fS+dS;
+ const graham=ok(eps)&&ok(bps)&&eps>0&&bps>0?Math.sqrt(22.5*eps*bps):null,perP=ok(eps)&&eps>0?eps*p.tper:null;
+ const dcfP=finCo?null:dcf(fcf,shares,debt,cash,p.g/100,p.d/100,p.tg/100),ddmP=ddm(dps,p.r/100,p.dg/100);
+ const vals=[graham,perP,dcfP,ddmP].filter(v=>ok(v)&&v>0).sort((a,b)=>a-b);
+ const med=vals.length?(vals.length%2?vals[vals.length>>1]:(vals[vals.length/2-1]+vals[vals.length/2])/2):null;
+ return{tk,D,pq,cur,mk,price,eps,bps,shares,per,pbr,roe,opm,gr,cagr,debt,cash,eq,de,dps,dy,fcf,fsrc,finCo,fin,notes,p,
+  scores:[vS,pS,gS,fS,dS],total,rank:rank(total),graham,perP,dcfP,ddmP,med,
+  dMed:diff(med,price),dG:diff(graham,price),dP:diff(perP,price),dD:diff(dcfP,price),dM:diff(ddmP,price)}}
+function axisWhy(r,i){return[`PER ${ok(r.per)?r.per.toFixed(1)+"倍":"–"}・PBR ${ok(r.pbr)?r.pbr.toFixed(2)+"倍":"–"}`,`ROE ${pc(r.roe)}・営業利益率 ${pc(r.opm)}`,`売上成長率 ${pc(r.gr,1,true)}`,r.finCo?"金融業のため中立":`有利子負債÷自己資本 ${ok(r.de)?Math.round(r.de)+"%":"–"}`,`配当利回り ${pc(r.dy,2)}（年${fp(r.dps,r.cur)}）`][i]}
+
+/* ================= データ取得 ================= */
+async function api(params){const u=API+"?"+new URLSearchParams(params);let r;
+ try{r=await fetch(u)}catch(e){throw new Error("通信できませんでした。電波の状態を確かめてください。")}
+ let j=null;try{j=await r.json()}catch(e){}
+ if(!r.ok||!j||j.error)throw new Error((j&&j.error)||`データ取得エラー（${r.status}）`);return j}
+async function getStock(tk,force){const c=db[tk];if(!force&&c&&Date.now()-c.at<STOCK_TTL)return c.d;
+ const d=await api({action:"stock",symbol:tk});db[tk]={at:Date.now(),d};quotes[tk]={at:Date.now(),q:{price:d.price,change_pct:d.change_pct,price_time:d.price_date,price_status:d.price_status}};
+ saveDb();return d}
+async function getQuotes(tks){tks=tks.filter(t=>!(quotes[t]&&Date.now()-quotes[t].at<QUOTE_TTL));if(!tks.length)return;
+ for(let i=0;i<tks.length;i+=40){const j=await api({action:"quote",symbols:tks.slice(i,i+40).join(",")});
+  for(const q of j.quotes||[])if(q&&ok(q.price))quotes[q.symbol]={at:Date.now(),q}}
+ S.set("quotes",quotes)}
+function saveDb(){const keys=Object.keys(db);if(keys.length>250){keys.sort((a,b)=>db[a].at-db[b].at).slice(0,keys.length-250).forEach(k=>{if(!wl.includes(k))delete db[k]})}
+ for(const k in db)if(db[k].d&&db[k].d.history&&!wl.includes(k)&&k!==detailSym)delete db[k].d.history;
+ S.set("db",db);S.set("quotes",quotes)}
+
+/* ================= 共通部品 ================= */
+function stockCard(r,extra=""){const ch=r.pq.change_pct;
+ return`<button class="stock" data-open="${esc(r.tk)}"><div><div class="nm">${esc(dname(r))}</div><div class="cd">${esc(short(r.tk))}・${r.mk==="JP"?"日本":"米国"}${extra}</div></div>
+ <div><div class="pr">${fp(r.price,r.cur)}</div><div class="ch ${ok(ch)?(ch>=0?"up":"down"):""}">${ok(ch)?pc(ch,2,true):""}</div></div>
+ <div class="mini"><span class="badge" style="background:${r.rank[2]}">${r.rank[0]}</span><span>${r.total}点</span>${r.scores.map((s,i)=>`<i title="${AX[i]}"><b style="width:${s*5}%;background:${scColor(s)}"></b></i>`).join("")}</div></button>`}
+const dname=r=>(r.mk==="JP"?r.D.name:(r.D.short_name||r.D.name))||r.tk;
+function placeholderCard(tk,msg){return`<button class="stock" data-open="${esc(tk)}"><div><div class="nm">${esc(short(tk))}</div><div class="cd">${esc(msg)}</div></div><div></div></button>`}
+function bindOpen(root){for(const b of root.querySelectorAll("[data-open]"))b.onclick=()=>openDetail(b.dataset.open)}
+function setTitle(t,back){$("title").textContent=t;$("back").hidden=!back}
+function status(id,text,err,spin){const el=$(id);if(!el)return;el.className="status"+(err?" err":"");el.innerHTML=(spin?'<span class="spin"></span>':"")+esc(text)}
+
+/* ================= ホーム ================= */
+let suggTimer=null,homeLoading=false;
+function renderHome(){setTitle("株価判定");$("refresh").hidden=false;
+ $("main").innerHTML=`<div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+ <input id="q" type="search" placeholder="社名かコード（トヨタ、7203、AAPL）" autocomplete="off" enterkeyhint="search" aria-label="銘柄を検索"></div>
+ <div id="sugg" class="sugg"></div>
+ <h2>ウォッチリスト</h2><div id="hst" class="status"></div><div id="wlist"></div>
+ <p class="hint" style="margin:8px 4px">銘柄を押すと詳しい判定を開きます。詳細画面の ☆ でウォッチリストに入れたり外したりできます。</p>`;
+ const q=$("q");
+ q.addEventListener("input",()=>{clearTimeout(suggTimer);suggTimer=setTimeout(()=>suggest(q.value),280)});
+ q.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const v=q.value.trim();if(v&&looksCode(v))openDetail(norm(v));else suggest(v)}});
+ drawWatch();loadWatch(false)}
+async function suggest(v){const box=$("sugg");if(!box)return;v=v.trim();if(!v){box.innerHTML="";return}
+ let html="";if(looksCode(v)){const t=norm(v);html+=`<button data-open="${esc(t)}"><b>${esc(short(t))}</b><span>このコードで判定する</span></button>`}
+ box.innerHTML=html+`<button disabled><span class="hint"><span class="spin"></span>検索中…</span></button>`;
+ try{const j=await api({action:"search",q:v});if($("q")?.value.trim()!==v)return;
+  html+=(j.results||[]).slice(0,8).map(x=>`<button data-open="${esc(x.symbol)}"><b>${esc(short(x.symbol))}</b><span>${esc(x.name)}<span class="hint">　${esc(x.exchange)}</span></span></button>`).join("");
+  box.innerHTML=html||`<button disabled><span class="hint">見つかりませんでした</span></button>`}catch(e){box.innerHTML=html+`<button disabled><span class="hint">${esc(e.message)}</span></button>`}
+ bindOpen(box)}
+function drawWatch(){const box=$("wlist");if(!box)return;
+ if(!wl.length){box.innerHTML=`<div class="empty">ウォッチリストは空です。上の検索から銘柄を開き、☆を押すと入ります。</div>`;return}
+ box.innerHTML=wl.map(tk=>{const c=db[tk];const r=c?analyze(tk,c.d):null;return r?stockCard(r):placeholderCard(tk,c&&c.err?"取得できませんでした":"読み込み中…")}).join("");bindOpen(box)}
+async function loadWatch(force){if(homeLoading)return;homeLoading=true;
+ try{status("hst","株価を更新中…",false,true);
+  try{if(force)for(const t of wl)if(quotes[t])quotes[t].at=0;await getQuotes(wl)}catch(e){status("hst",e.message,true)}
+  drawWatch();const need=wl.filter(t=>force||!db[t]||Date.now()-db[t].at>STOCK_TTL);
+  for(let i=0;i<need.length;i++){status("hst",`指標を読み込み中（${i+1}/${need.length}）…`,false,true);
+   try{await getStock(need[i],force)}catch(e){db[need[i]]=db[need[i]]||{at:0,d:null,err:1}}drawWatch()}
+  const t=Math.min(...wl.map(t=>quotes[t]?Date.now()-quotes[t].at:Infinity));status("hst",wl.length?`株価の更新 ${ago(t)}・${mktLine()}`:"")}
+ catch(e){status("hst",e.message,true)}finally{homeLoading=false}}
+function mktLine(){return[["JP","東証"],["US","米国"]].map(([m,n])=>n+(isOpen(m)?"は取引中":"は時間外")).join("、")}
+function isOpen(mk){const tz=mk==="JP"?"Asia/Tokyo":"America/New_York";
+ const pt=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:tz,weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+ if(pt.weekday==="Sat"||pt.weekday==="Sun")return false;const m=(+pt.hour%24)*60+ +pt.minute;return mk==="JP"?((m>=540&&m<690)||(m>=750&&m<930)):(m>=570&&m<960)}
+
+/* ================= 詳細 ================= */
+const COLORS=["#c0002a","#c2410c","#b45309","#1d4ed8","#0a7d3b"];
+async function openDetail(tk,force){tk=norm(tk);if(!tk)return;detailSym=tk;if(view!=="detail"){history.pushState({v:"detail"},"");}view="detail";
+ setTitle(short(tk),true);$("refresh").hidden=false;scrollTo(0,0);
+ if(db[tk]&&db[tk].d&&!force){drawDetail(tk);if(!db[tk].d.history||Date.now()-db[tk].at>STOCK_TTL)loadDetail(tk,false);else{getQuotes([tk]).then(()=>{if(detailSym===tk&&view==="detail")drawDetail(tk)}).catch(()=>{})}}
+ else{$("main").innerHTML=`<div class="status"><span class="spin"></span>${esc(short(tk))} を読み込み中…</div>`;loadDetail(tk,force)}}
+async function loadDetail(tk,force){try{await getStock(tk,true);if(detailSym===tk&&view==="detail")drawDetail(tk)}
+ catch(e){if(detailSym===tk&&view==="detail"){if(db[tk]&&db[tk].d)drawDetail(tk,e.message);else $("main").innerHTML=`<div class="card"><p class="status err">${esc(e.message)}</p><p class="hint">日本株は4桁コード（例 7203）、米国株はティッカー（例 AAPL）で検索してください。</p></div>`}}}
+function chartSvg(r){const h=(r.D.history||[]).filter(x=>ok(x[1]));if(h.length<10)return"";
+ const W=640,H=200,c=h.map(x=>x[1]),[s,l]=r.mk==="JP"?[25,75]:[50,200];
+ const ma=k=>c.map((_,i)=>i<k-1?null:c.slice(i-k+1,i+1).reduce((a,b)=>a+b,0)/k);
+ const all=c.concat(ma(s).filter(ok)),mn=Math.min(...all),mx=Math.max(...all),X=i=>i/(c.length-1)*(W-10)+5,Y=v=>H-18-(v-mn)/(mx-mn||1)*(H-34);
+ const path=a=>a.map((v,i)=>ok(v)?`${X(i)},${Y(v)}`:null).filter(Boolean).join(" ");
+ const up=c[c.length-1]>=c[0],d0=new Date(h[0][0]*1000),d1=new Date(h[h.length-1][0]*1000),f=d=>`${d.getFullYear()}/${d.getMonth()+1}`;
+ return`<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="1年の株価推移">
+ <polyline points="${path(ma(l))}" fill="none" stroke="#10b981" stroke-width="1.5"/><polyline points="${path(ma(s))}" fill="none" stroke="#f59e0b" stroke-width="1.5"/>
+ <polyline points="${path(c)}" fill="none" stroke="${up?"var(--up)":"var(--down)"}" stroke-width="2.2"/>
+ <text x="5" y="${H-3}">${f(d0)}</text><text x="${W-5}" y="${H-3}" text-anchor="end">${f(d1)}</text><text x="${W-5}" y="12" text-anchor="end">高 ${fp(mx,r.cur)}</text><text x="${W-5}" y="${H-22}" text-anchor="end">安 ${fp(mn,r.cur)}</text></svg>
+ <p class="hint">1年間の終値。<span style="color:#f59e0b">━</span> ${s}日平均　<span style="color:#10b981">━</span> ${l}日平均　期間騰落率 ${pc((c[c.length-1]/c[0]-1)*100,1,true)}</p>`}
+function vbars(r){const items=[["現在株価",r.price,null,1],["中央値",r.med,r.dMed],["グレアム数",r.graham,r.dG],[`想定PER ${r.p.tper}倍`,r.perP,r.dP],["簡易DCF",r.dcfP,r.dD],["配当割引",r.ddmP,r.dM]];
+ const mx=Math.max(...items.map(x=>ok(x[1])?x[1]:0))*1.08;
+ return items.map(([l,v,d,cur])=>!ok(v)||v<=0?`<div class="vb"><span>${l}</span><div class="t"></div><span class="v hint">算出不可</span></div>`:
+  `<div class="vb"><span>${l}</span><div class="t"><b style="width:${v/mx*100}%;background:${cur?"var(--ink)":v>=r.price?"var(--good)":"var(--bad)"}"></b><u style="left:${r.price/mx*100}%"></u></div><span class="v">${fp(v,r.cur)}${cur?"":`<br><small class="${d>=0?"good":"bad"}">${pc(d,0,true)}</small>`}</span></div>`).join("")}
+function sens(r){const p=r.p,ds=[-2,-1,0,1,2].map(x=>p.d+x),gs=[-4,-2,0,2,4].map(x=>p.g+x);
+ const cell=(d,g)=>{const v=dcf(r.fcf,r.shares,r.debt,r.cash,g/100,d/100,p.tg/100),df=diff(v,r.price);if(df===null)return`<td style="background:#ddd">–</td>`;
+  const k=Math.max(-1,Math.min(1,df/60)),bg=k>=0?`hsl(140 ${40+40*k}% ${88-38*k}%)`:`hsl(350 ${40-40*k}% ${88+38*k}%)`;return`<td style="background:${bg};${Math.abs(k)>.7?"color:#fff":""}">${fp(v,r.cur)}<br>${pc(df,0,true)}</td>`};
+ return`<div class="scroll"><table class="sens"><tr><th>割引率＼成長率</th>${gs.map(g=>`<th class="n">${g.toFixed(1)}%</th>`).join("")}</tr>${ds.map(d=>`<tr><th>${d.toFixed(1)}%</th>${gs.map(g=>cell(d,g)).join("")}</tr>`).join("")}</table></div>`}
+function finBars(r){if(!r.fin.length)return`<p class="hint">業績データがありません。</p>`;const mx=Math.max(...r.fin.map(x=>Math.max(Math.abs(x.rev||0),Math.abs(x.op||0))));
+ return r.fin.map(x=>{const m=ok(x.rev)&&ok(x.op)&&x.rev?x.op/x.rev*100:null;return`<div class="hint" style="margin-top:8px">${esc(x.period)}　営業利益率 ${pc(m)}</div>
+  <div class="vb"><span>売上高</span><div class="t"><b style="width:${ok(x.rev)?Math.abs(x.rev)/mx*100:0}%;background:var(--ink)"></b></div><span class="v">${fb(x.rev,r.cur)}</span></div>
+  <div class="vb"><span>営業利益</span><div class="t"><b style="width:${ok(x.op)?Math.abs(x.op)/mx*100:0}%;background:${(x.op||0)<0?"var(--bad)":"var(--red)"}"></b></div><span class="v">${fb(x.op,r.cur)}</span></div>`}).join("")+(ok(r.cagr)?`<p class="hint">売上高の年平均成長率 ${pc(r.cagr,1,true)}</p>`:"")}
+function comments(r){const g=[],b=[],[v,p,gr,f,d]=r.scores;
+ if(v>=16)g.push("PER・PBRが市場平均より割安");else if(v<=8)b.push("PER・PBRが市場平均より割高");
+ if(ok(r.per)&&r.per<0)b.push("直近は最終赤字");
+ if(p>=16)g.push("ROE・営業利益率が高く稼ぐ力が強い");else if(p<=8)b.push("収益性が低め");
+ if(gr>=16)g.push("売上が力強く伸びている");else if(gr<=8)b.push("売上の伸びが鈍い・減少");
+ if(!r.finCo){if(f>=16)g.push("負債が少なく財務が堅い");else if(f<=8)b.push("有利子負債が多め")}
+ if(d>=16)g.push("配当利回りが市場平均より高い");
+ const po=num(r.D.payout);if(ok(po)&&po>100)b.push("配当性向が100%超で減配に注意");
+ if(ok(r.dMed)&&r.dMed>15)g.push(`理論株価の中央値が株価を${pc(r.dMed,0,true)}上回る`);if(ok(r.dMed)&&r.dMed<-15)b.push(`理論株価の中央値が株価を${pc(r.dMed,0,true)}下回る`);
+ return`<p style="margin:4px 0"><b class="good">強み</b>　${esc(g.join("、")||"目立った強みは少なめ")}</p><p style="margin:4px 0"><b class="bad">注意点</b>　${esc(b.join("、")||"大きな懸念は見当たらない")}</p>`}
+function drawDetail(tk,errMsg){const c=db[tk];if(!c||!c.d)return;const r=analyze(tk,c.d);
+ if(!r){$("main").innerHTML=`<div class="card"><p class="status err">株価が取得できませんでした。</p></div>`;return}
+ const D=r.D,[rk,rt,rc]=r.rank,inWl=wl.includes(tk),ch=r.pq.change_pct;
+ setTitle(dname(r),true);
+ $("main").innerHTML=`
+ ${errMsg?`<div class="warn">最新データを取れなかったため、前回の値を表示しています（${esc(errMsg)}）</div>`:""}
+ <div class="card dhead">
+  <div class="row" style="justify-content:space-between;align-items:flex-start"><div style="flex:1"><p class="nm">${esc(D.name||tk)}</p><p class="hint" style="margin:2px 0">${esc(short(tk))}・${r.mk==="JP"?"日本株":"米国株"}${D.industry?"・"+esc(D.industry):""}</p></div>
+  <button class="btn" id="star" aria-pressed="${inWl}">${inWl?"★ 登録済み":"☆ ウォッチ"}</button></div>
+  <div class="dprice">${fp(r.price,r.cur)} <span class="${ok(ch)?(ch>=0?"up":"down"):""}" style="font-size:18px">${ok(ch)?pc(ch,2,true):""}</span></div>
+  <p class="hint" style="margin:4px 0 0">${esc(r.pq.price_time||"")}${r.pq.price_status?"・"+esc(r.pq.price_status):""}・Yahoo Finance・${isOpen(r.mk)?(r.mk==="JP"?"東証は取引中":"米国は取引中"):(r.mk==="JP"?"東証は時間外（直近の終値）":"米国は時間外（直近の終値）")}</p>
+ </div>
+ <div class="card">
+  <div class="score"><div class="num" style="color:${rc}">${r.total}</div><div><span class="badge" style="background:${rc};font-size:18px;height:30px">${rk}</span><div style="font-weight:700;margin-top:4px">${rt}</div><div class="hint">${r.mk==="JP"?"日本株":"米国株"}の平均水準を基準に100点満点</div></div></div>
+  <div class="meter">${COLORS.map((c,i)=>`<span style="background:${c};width:${[40,15,15,15,15][i]}%"></span>`).join("")}<i style="left:calc(${r.total}% - 1px)"></i></div>
+  ${r.notes.map(n=>`<div class="warn">${esc(n)}</div>`).join("")}
+  <div style="margin-top:8px">${comments(r)}</div>
+ </div>
+ <h2>5つの評価（各20点）</h2>
+ <div class="card">${r.scores.map((s,i)=>`<div class="ax"><div class="h"><span>${AX[i]}</span><span style="color:${scColor(s)}">${s}点</span></div><div class="t"><b style="width:${s*5}%;background:${scColor(s)}"></b></div><div class="hint">${esc(axisWhy(r,i))}</div></div>`).join("")}</div>
+ <h2>理論株価</h2>
+ <div class="card">${vbars(r)}<p class="hint">緑は株価より上（割安の可能性）、赤は下（割高の可能性）。縦線が今の株価。前提は「設定」で変えられます。</p></div>
+ <h2>株価の動き</h2><div class="card">${chartSvg(r)||'<p class="hint">株価推移を読み込めませんでした。</p>'}</div>
+ <h2>業績</h2><div class="card">${finBars(r)}</div>
+ <div class="card"><details><summary>主要な指標</summary><div class="kv">
+  <div><b>${ok(r.per)?r.per.toFixed(1)+"倍":"–"}</b><span>PER（予想 ${ok(num(D.forward_per))?num(D.forward_per).toFixed(1)+"倍":"–"}）</span></div>
+  <div><b>${ok(r.pbr)?r.pbr.toFixed(2)+"倍":"–"}</b><span>PBR</span></div><div><b>${pc(r.roe)}</b><span>ROE</span></div><div><b>${pc(r.opm)}</b><span>営業利益率</span></div>
+  <div><b>${pc(r.gr,1,true)}</b><span>売上成長率</span></div><div><b>${pc(r.dy,2)}</b><span>配当利回り</span></div><div><b>${pc(num(D.payout))}</b><span>配当性向</span></div>
+  <div><b>${ok(r.de)?Math.round(r.de)+"%":"–"}</b><span>有利子負債÷自己資本</span></div><div><b>${fp(r.eps,r.cur)}</b><span>EPS</span></div><div><b>${fp(r.bps,r.cur)}</b><span>BPS</span></div>
+  <div><b>${fb(num(D.market_cap),r.cur)}</b><span>時価総額</span></div><div><b>${fp(num(D.low52),r.cur)}〜${fp(num(D.high52),r.cur)}</b><span>52週の安値〜高値</span></div>
+  <div><b>${fb(r.fcf,r.cur)}</b><span>フリーCF（${r.fsrc}）</span></div><div><b>${ok(num(D.beta))?num(D.beta).toFixed(2):"–"}</b><span>ベータ</span></div></div></details></div>
+ ${r.dcfP!==null?`<div class="card"><details><summary>DCFの感応度（割引率×成長率）</summary><p class="hint">前提を上下させたときの理論株価と、今の株価との差。</p>${sens(r)}</details></div>`:""}
+ <p class="hint" style="margin:10px 4px">指標は ${ago(Date.now()-c.at)}に取得。データはYahoo Finance（非公式の公開データ）。投資判断の参考で、売買を勧めるものではありません。</p>`;
+ $("star").onclick=()=>{if(wl.includes(tk))wl=wl.filter(x=>x!==tk);else wl.push(tk);S.set("wl",wl);saveDb();drawDetail(tk)}}
+
+/* ================= 割安株を探す ================= */
+let finding=false;
+const MODE_L={arank:"A判定を狙う",value:"割安",div:"高配当",quality:"割安×高収益",growth:"割安×成長"};
+function renderFind(){setTitle("割安株を探す");$("refresh").hidden=true;const f=findState;
+ $("main").innerHTML=`<div class="card">
+  <div class="seg" id="fm">${[["ALL","日米両方"],["JP","日本株"],["US","米国株"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${f.market===k}">${l}</button>`).join("")}</div>
+  <p class="hint" style="margin:12px 2px 6px">選び方</p>
+  <div class="chips" id="fmode">${Object.entries(MODE_L).map(([k,l])=>`<button data-k="${k}" aria-pressed="${f.mode===k}">${l}</button>`).join("")}</div>
+  <label class="switch"><span>A判定（70点以上）だけ表示</span><input type="checkbox" id="fa" ${f.aOnly?"checked":""}></label>
+  <button class="big" id="fgo">${finding?"探しています…":"探す"}</button>
+  <p class="hint" style="margin:8px 2px 0">市場の大型・中型株から条件に合う候補を集め、指標を取り直して5つの軸で採点します。10〜40秒ほどかかります。</p></div>
+ <div id="fst" class="status"></div><div id="fout"></div>`;
+ for(const b of $("fm").querySelectorAll("button"))b.onclick=()=>{f.market=b.dataset.k;S.set("find",f);renderFind()};
+ for(const b of $("fmode").querySelectorAll("button"))b.onclick=()=>{f.mode=b.dataset.k;S.set("find",f);renderFind()};
+ $("fa").onchange=e=>{f.aOnly=e.target.checked;S.set("find",f);drawFind()};
+ $("fgo").onclick=runFind;$("fgo").disabled=finding;drawFind()}
+async function runFind(){if(finding)return;finding=true;const f={...findState},mks=f.market==="ALL"?["JP","US"]:[f.market];renderFind();
+ const items=[],errs=[];let scanned=0;
+ for(const mk of mks){status("fst",`${mk==="JP"?"日本株":"米国株"}から候補を集めています…`,false,true);
+  try{const j=await api({action:"screen",market:mk,mode:f.mode,n:12});scanned+=j.scanned||0;
+   for(const d of j.items||[]){const tk=d.symbol;if(!tk)continue;const old=db[tk];db[tk]={at:Date.now(),d:old&&old.d&&old.d.history?{...d,history:old.d.history}:d};
+    quotes[tk]={at:Date.now(),q:{price:d.price,change_pct:d.change_pct,price_time:d.price_date,price_status:d.price_status}};items.push(tk)}}
+  catch(e){errs.push(`${mk==="JP"?"日本株":"米国株"}: ${e.message}`)}}
+ saveDb();finding=false;
+ if(items.length){findRes={at:Date.now(),market:f.market,mode:f.mode,scanned,items:[...new Set(items)]};S.set("findRes",findRes)}
+ if(view==="find"){renderFind();if(errs.length)status("fst",errs.join(" / "),true);else status("fst","")}}
+function drawFind(){const out=$("fout");if(!out)return;const R=findRes;
+ if(!R||!R.items||!R.items.length){out.innerHTML=`<div class="empty">市場と選び方を選んで「探す」を押してください。</div>`;return}
+ const all=R.items.map(t=>db[t]&&db[t].d?analyze(t,db[t].d):null).filter(Boolean).sort((a,b)=>b.total-a.total);
+ const rows=findState.aOnly?all.filter(r=>r.total>=70):all.slice();
+ const key=r=>sortKey==="total"?r.total:r.scores[sortKey];rows.sort((a,b)=>key(b)-key(a)||b.total-a.total);
+ const head=`<h2>${R.market==="ALL"?"日米両方":R.market==="JP"?"日本株":"米国株"}・${esc(MODE_L[R.mode]||"")}：${findState.aOnly?`A以上 ${rows.length}銘柄`:`${rows.length}銘柄`}</h2>
+  <p class="hint" style="margin:0 4px">${new Date(R.at).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}に${R.scanned||"多数の"}銘柄から絞り込み、${all.length}銘柄を採点</p>`;
+ if(!rows.length){out.innerHTML=head+`<div class="card"><p>この条件でA以上になった銘柄はありませんでした。最高は ${esc(all[0]?dname(all[0]):"")}（${all[0]?.total??"–"}点）です。</p><p class="hint">「A判定だけ表示」を外すと全候補を見られます。選び方を変えると別の候補が出ます。</p></div>`;return}
+ out.innerHTML=head+`<div class="chips" style="margin-top:8px" id="fsort">${[["total","総合"],...AX.map((a,i)=>[i,a])].map(([k,l])=>`<button data-s="${k}" aria-pressed="${String(k)===String(sortKey)}">${l}順</button>`).join("")}</div>
+  ${rows.map(r=>stockCard(r,sortKey==="total"?"":`・${AX[sortKey]} ${r.scores[sortKey]}点`)).join("")}
+  <div class="card"><details><summary>評価軸ごとのトップ3</summary>${AX.map((a,i)=>{const t=[...rows].sort((x,y)=>y.scores[i]-x.scores[i]||y.total-x.total).slice(0,3);
+   return`<p style="margin:10px 0 2px;font-weight:800">${a}</p>${t.map((r,k)=>`<div class="hint">${k+1}. <b style="color:var(--ink)">${esc(dname(r))}</b>（${r.scores[i]}点）${esc(axisWhy(r,i))}</div>`).join("")}`}).join("")}</details></div>
+  <button class="btn" id="fwl" style="width:100%;margin-top:6px">表示中の銘柄をウォッチリストに入れる</button>`;
+ for(const b of $("fsort").querySelectorAll("button"))b.onclick=()=>{sortKey=b.dataset.s==="total"?"total":+b.dataset.s;drawFind()};
+ $("fwl").onclick=()=>{let n=0;for(const r of rows)if(!wl.includes(r.tk)){wl.push(r.tk);n++}S.set("wl",wl);saveDb();status("fst",`${n}銘柄をウォッチリストに入れました。`)};
+ bindOpen(out)}
+
+/* ================= 比較 ================= */
+function renderCompare(){setTitle("比較");$("refresh").hidden=false;
+ const rows=wl.map(t=>db[t]&&db[t].d?analyze(t,db[t].d):null).filter(Boolean).sort((a,b)=>b.total-a.total);
+ if(!rows.length){$("main").innerHTML=`<div class="empty">ウォッチリストの銘柄がここに点数順で並びます。</div>`;return}
+ const cell=v=>ok(v)?`<td class="n ${v>=0?"good":"bad"}">${pc(v,0,true)}</td>`:`<td class="n hint">–</td>`;
+ const W=600,H=300,pts=rows.filter(r=>ok(r.dMed)),ys=pts.map(r=>Math.max(-100,Math.min(150,r.dMed))),y0=Math.min(-40,...ys),y1=Math.max(40,...ys),X=v=>30+v/100*(W-50),Y=v=>H-26-(v-y0)/(y1-y0)*(H-46);
+ $("main").innerHTML=`<p class="hint" style="margin:4px">ウォッチリストの銘柄を点数順に並べています。行を押すと詳細を開きます。</p>
+ <div class="card scroll"><table><tr><th>銘柄</th><th class="n">点</th>${AX.map(a=>`<th class="n">${a.slice(0,2)}</th>`).join("")}<th class="n">株価</th><th class="n">理論<br>中央値</th></tr>
+ ${rows.map(r=>`<tr data-open="${esc(r.tk)}" style="cursor:pointer"><td><b>${esc(short(r.tk))}</b><br><span class="hint">${esc(String(dname(r)).slice(0,12))}</span></td><td class="n"><span class="badge" style="background:${r.rank[2]};font-size:12px;height:20px;min-width:22px">${r.rank[0]}</span> <b>${r.total}</b></td>
+ ${r.scores.map(s=>`<td class="n" style="color:${scColor(s)};font-weight:800">${s}</td>`).join("")}<td class="n">${fp(r.price,r.cur)}</td>${cell(r.dMed)}</tr>`).join("")}</table></div>
+ ${pts.length?`<h2>点数と割安度のマップ</h2><div class="card"><svg viewBox="0 0 ${W} ${H}" width="100%" class="chart" role="img" aria-label="点数と割安度">
+  <line x1="${X(0)}" y1="${Y(0)}" x2="${X(100)}" y2="${Y(0)}" stroke="var(--mut)" stroke-dasharray="4"/><line x1="${X(70)}" y1="8" x2="${X(70)}" y2="${H-26}" stroke="var(--mut)" stroke-dasharray="4"/>
+  <text x="${X(70)+4}" y="18">A判定 70点</text><text x="${X(100)}" y="${Y(0)-4}" text-anchor="end">理論株価＝株価</text><text x="${W/2}" y="${H-6}" text-anchor="middle">総合点 →（右上ほど高得点で割安）</text>
+  ${pts.map((r,i)=>`<circle cx="${X(r.total)}" cy="${Y(ys[i])}" r="7" fill="${r.rank[2]}"/><text x="${X(r.total)}" y="${Y(ys[i])-10}" text-anchor="middle" style="fill:var(--ink);font-weight:700">${esc(short(r.tk))}</text>`).join("")}</svg></div>`:""}
+ <button class="btn" id="csv" style="width:100%">表をCSVでコピー</button><div id="cst" class="status"></div>`;
+ bindOpen($("main"));
+ $("csv").onclick=async()=>{const q=s=>`"${String(s??"").replace(/"/g,'""')}"`,f=v=>ok(v)?Math.round(v*100)/100:"";
+  const t=["コード,銘柄名,総合,ランク,"+AX.join(",")+",株価,通貨,中央値乖離%,PER,PBR,配当利回り%",...rows.map(r=>[r.tk,q(r.D.name),r.total,r.rank[0],...r.scores,r.price,r.cur,f(r.dMed),f(r.per),f(r.pbr),f(r.dy)].join(","))].join("\n");
+  try{await navigator.clipboard.writeText(t);status("cst","コピーしました。メモやスプレッドシートに貼り付けられます。")}catch(e){status("cst","コピーできませんでした。",true)}}}
+
+/* ================= 設定 ================= */
+function renderSettings(){setTitle("設定");$("refresh").hidden=true;
+ $("main").innerHTML=`<h2>理論株価の前提</h2>
+ ${["JP","US"].map(m=>`<div class="card"><b>${m==="JP"?"日本株":"米国株"}</b>${PDEF.map(([k,l,a,b,s])=>`<div class="prm"><div class="h"><label for="p-${m}-${k}">${l}</label><b id="o-${m}-${k}">${P[m][k]}</b></div><input type="range" id="p-${m}-${k}" min="${a}" max="${b}" step="${s}" value="${P[m][k]}"></div>`).join("")}</div>`).join("")}
+ <div class="card"><label class="switch"><span>DCFはFCFの過去3期平均を使う<br><span class="hint">年ごとのぶれが大きい企業向け</span></span><input type="checkbox" id="fcf3" ${fcfMode==="avg3"?"checked":""}></label>
+ <div class="row"><button class="btn" id="resetP">前提を初期値に戻す</button><button class="btn" id="clr">保存データを消す</button></div><div id="sst" class="status"></div></div>
+ <h2>採点の基準</h2><div class="card scroll"><table><tr><th>指標</th><th>日本株</th><th>米国株</th></tr>
+ ${[["per","PER（倍・低いほど◎）"],["pbr","PBR（倍・低いほど◎）"],["roe","ROE（%）"],["opm","営業利益率（%）"],["gr","売上成長率（%）"],["de","負債÷自己資本（%・低いほど◎）"],["div","配当利回り（%）"]].map(([k,l])=>`<tr><td>${l}</td><td>${TH.JP[k].join(" / ")}</td><td>${TH.US[k].join(" / ")}</td></tr>`).join("")}</table>
+ <p class="hint">4つのしきい値で 4・8・12・16・20点。データがない指標は10点。割安性＝PERとPBR、収益性＝ROEと営業利益率、成長性＝売上成長率、財務＝負債÷自己資本、配当＝利回り。70点以上がA、85点以上がS。</p></div>
+ <h2>ホーム画面に追加するには</h2><div class="card"><p style="margin:0">Safariでこのページを開き、下の共有ボタン（□に↑）→「ホーム画面に追加」を押します。アイコンから開くとアプリのように全画面で動きます。</p></div>
+ <h2>データについて</h2><div class="card"><p style="margin:0" class="hint">株価・指標・業績は、Yahoo Financeの公開データを自分用のサーバー関数（Supabase）経由で取得しています。株価は日本株で約20分、米国株で数分以内の遅れがあり、取引時間外は直近の終値です。AIは使っていないので、追加の費用や利用回数の消費はありません。非公式のデータのため、項目が欠けたり一時的に取得できないことがあります。</p></div>`;
+ for(const m of["JP","US"])for(const[k]of PDEF){const el=$(`p-${m}-${k}`);el.oninput=()=>{P[m][k]=parseFloat(el.value);$(`o-${m}-${k}`).textContent=el.value;S.set("params",P)}}
+ $("fcf3").onchange=e=>{fcfMode=e.target.checked?"avg3":"latest";S.set("fcfMode",fcfMode)};
+ $("resetP").onclick=()=>{P=JSON.parse(JSON.stringify(DEF));S.set("params",P);renderSettings();status("sst","初期値に戻しました。")};
+ $("clr").onclick=()=>{db={};quotes={};findRes=null;S.set("db",db);S.set("quotes",quotes);S.set("findRes",null);status("sst","保存データを消しました（ウォッチリストと設定は残ります）。")}}
+
+/* ================= 画面切り替え ================= */
+let lastTab="home";
+function go(v){view=v;lastTab=v;detailSym=null;for(const b of document.querySelectorAll(".tabs button"))b.setAttribute("aria-current",b.dataset.v===v);scrollTo(0,0);
+ ({home:renderHome,find:renderFind,compare:renderCompare,settings:renderSettings})[v]()}
+for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>{if(view==="detail")history.replaceState(null,"");go(b.dataset.v)};
+$("back").onclick=()=>{history.back()};
+addEventListener("popstate",()=>{if(view==="detail")go(lastTab)});
+$("refresh").onclick=()=>{if(view==="home")loadWatch(true);else if(view==="detail"&&detailSym)openDetail(detailSym,true);else if(view==="compare"){getQuotes(wl).then(renderCompare).catch(()=>{})}};
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&view==="home")loadWatch(false)});
+go("home");
+if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
