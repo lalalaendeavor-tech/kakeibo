@@ -67,9 +67,10 @@ function toast(msg, action) {
   b.hidden = !action; if (action) { b.textContent = action.label; b.onclick = () => { t.classList.remove('on'); action.run(); }; }
   t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), action ? 6000 : 2400);
 }
-function confirmBox(msg, ok = 'OK', alertOnly = false, danger = false) {
+// no：右側（何もしない側）のボタンの文字。okと同じ言葉になるときは、必ず別の言葉を渡す
+function confirmBox(msg, ok = 'OK', alertOnly = false, danger = false, no = 'やめる') {
   return new Promise(res => {
-    const box = $('#confirm'); $('#c-msg').textContent = msg; $('#c-ok').textContent = ok; $('#c-ok').className = danger ? 'danger' : 'primary'; $('#c-no').hidden = alertOnly; box.hidden = false; (alertOnly ? $('#c-ok') : $('#c-no')).focus();
+    const box = $('#confirm'); $('#c-msg').textContent = msg; $('#c-ok').textContent = ok; $('#c-ok').className = danger ? 'danger' : 'primary'; $('#c-no').textContent = no; $('#c-no').hidden = alertOnly; box.hidden = false; (alertOnly ? $('#c-ok') : $('#c-no')).focus();
     const done = v => { box.hidden = true; res(v); };
     $('#c-ok').onclick = () => done(true); $('#c-no').onclick = () => done(false);
   });
@@ -1217,7 +1218,7 @@ async function cloudEnable(url, anon) {
   await cloudSync({ manual: true });
 }
 async function cloudDisable() {
-  if (!await confirmBox('クラウドでの自動共有をやめます。記録はこの端末に残ります。ほかの端末とは、「送る」「受け取る」でそろえる方式に戻ります。', 'やめる')) return;
+  if (!await confirmBox('クラウドでの自動共有をやめます。記録はこの端末に残ります。ほかの端末とは、「送る」「受け取る」でそろえる方式に戻ります。', '共有をやめる', false, true, '共有を続ける')) return;
   local.cloud = null; local.cloudOff = true; local.cloudSync = null; local.cloudState = null; saveLocal(); toast('クラウド共有をやめました'); route();
 }
 function cloudPanel() {
@@ -1876,7 +1877,7 @@ function renderImportFoot() {
 
 /* ---------- 収入 ---------- */
 function openIncome(rec, init = {}) {
-  const r = rec || { date: init.date || today(), amount: '', person: local.payer === 'b' ? 'b' : 'a', itype: 'salary', memo: '' };
+  const r = rec || { date: init.date || today(), amount: '', person: ownerOf(), itype: 'salary', memo: '' };
   ed = { kind: 'income', id: rec?.id, locked: rec && st.isClosed(C.ymOf(rec.date)) };
   editShell(rec ? '収入の編集' : '収入を記録', `${rec ? lockedNote(rec.date) : ''}<form class="panel" id="ed-form" novalidate>
     ${seg('person', r.person, [['a', pname('a')], ['b', pname('b')], ['common', '共通']])}
