@@ -1,5 +1,5 @@
-/* 夫婦の家計簿：オフライン用（版 202612262150） */
-const V = 'fufu-202612262150';
+/* 夫婦の家計簿：オフライン用（版 202612262230） */
+const V = 'fufu-202612262230';
 const SHELL = ["./", "index.html", "app.js", "core.js", "report.js", "qr.js", "ocr.js", "parser.js", "upload-e49d446eaa39df5c.txt", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

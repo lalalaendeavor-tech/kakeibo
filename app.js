@@ -2350,17 +2350,23 @@ async function readViaAPI(img) {
   const timer = setTimeout(() => aiCtl?.abort(), 180000);
   const label = PROVIDERS[pv].name.replace(/（.*/, '');
   setStatus(`AI（${label}）で読み取り中…（10〜60秒ほど）`, { busy: true, acts: [['stop', '中止']] });
-  // 混み合い（503・529）や回数の上限（429）のときは、少し待って同じモデルでもう一度。
-  // Geminiはそれでも駄目なら、無料枠で使える別のモデルに切り替えて読む（モデルごとに回数の枠が別）
-  // 混み合い（503）や回数の上限（429）のモデルでは待たずに、すぐ次のモデルへ切り替える。
-  // 直前に混んでいたモデルはしばらく後回しにして、次のレシートで同じ待ちをくり返さない（並行して送ると無料枠の回数が倍減るので行わない）
+  // Geminiの読み方：
+  // - 速く正確なモデル（既定はGemini 3.8 Flash）から読み始める。
+  // - 6秒たっても答えがなければ、回数の枠が大きく混みにくい別のモデルにも同時に送り、先に届いた正しい答えを使う（もう片方は止める）。
+  //   並行して送るのは遅いときだけなので、無料枠の回数の減りは少ない。
+  // - 混み合い・回数の上限・答えの途中切れ・JSONの崩れ・モデル名の誤り・1回45秒の時間切れなど、キーや残高以外の失敗では、待たずにすぐ次のモデルへ。
+  // - 直前に混んでいたモデルはしばらく後回しにして、次のレシートで同じ待ちをくり返さない。
   const now = Date.now(), busy = local.gBusy || {};
   let models = pv === 'gemini' ? [...new Set([modelOf(pv), ...GEMINI_FALLBACK])] : [modelOf(pv)];
   if (pv === 'gemini') models = [...models.filter(m => !(busy[m] > now)), ...models.filter(m => busy[m] > now)];
   const prompt = aiPrompt(imgs.length) + '\nJSONだけを返してください。';
   const ctl = aiCtl;
   let lastErr = null;
-  const markBusy = (m, code) => { if (pv !== 'gemini') return; local.gBusy = { ...(local.gBusy || {}), [m]: Date.now() + (code === 'rate_limited' ? 3600000 : 600000) }; saveLocal(); };
+  const markBusy = (m, code) => { if (pv !== 'gemini') return; local.gBusy = { ...(local.gBusy || {}), [m]: Date.now() + (code === 'rate_limited' ? 3600000 : code === 'busy' ? 600000 : 1800000) }; saveLocal(); };
+  if (pv === 'gemini') {
+    try { return await readGeminiRace(pv, imgs, prompt, ctl, models, markBusy); }
+    finally { clearTimeout(timer); aiCtl = null; }
+  }
   try {
     // 1周目は各モデル1回ずつ待たずに。全部混んでいたら、2秒おいて最初のモデルだけもう一度
     const plan = [...models.map(m => ({ m, wait: 0 })), { m: models[0], wait: 2000 }];
@@ -2388,8 +2394,46 @@ async function readViaAPI(img) {
     throw lastErr;
   } finally { clearTimeout(timer); aiCtl = null; }
 }
+const HEDGE_MS = 6000, CALL_TIMEOUT_MS = 45000;
+function readGeminiRace(pv, imgs, prompt, ctl, models, markBusy) {
+  return new Promise((resolve, reject) => {
+    let idx = 0, running = 0, done = false, lastErr = null, hedge = null;
+    const ctrls = [];
+    const finish = (fn, v) => { if (done) return; done = true; clearTimeout(hedge); ctrls.forEach(c => { try { c.abort(); } catch (e) {} }); fn(v); };
+    ctl.signal.addEventListener('abort', () => finish(reject, { code: 'cancelled' }));
+    const launch = fromHedge => {
+      if (done) return;
+      if (fromHedge && running >= 2) return;   // 同時に送るのは2つまで
+      if (idx >= models.length) { if (!running) finish(reject, lastErr || { code: 'busy' }); return; }
+      const m = models[idx++]; running++;
+      const c = new AbortController(); ctrls.push(c);
+      let timedOut = false;
+      const perCall = setTimeout(() => { timedOut = true; c.abort(); }, CALL_TIMEOUT_MS);
+      if (idx > 1) setStatus(fromHedge ? `時間がかかっているため、別のモデル（${GEMINI_NAMES[m] || m}）でも同時に読んでいます…` : `別のモデル（${GEMINI_NAMES[m] || m}）で読み直しています…`, { busy: true, acts: [['stop', '中止']] });
+      clearTimeout(hedge); hedge = setTimeout(() => launch(true), HEDGE_MS);
+      const tc = performance.now();
+      callAI(pv, imgs, prompt, 4000, c.signal, m).then(text => {
+        const r = cleanAI(parseJSONText(text));
+        if (done) return;
+        readTimes?.calls.push({ model: m, ms: performance.now() - tc, ok: true });
+        if (local.gBusy && local.gBusy[m]) { delete local.gBusy[m]; saveLocal(); }
+        finish(resolve, r);
+      }).catch(e => {
+        running--;
+        if (done) return;
+        if (timedOut) e = { code: 'timeout', message: `${Math.round(CALL_TIMEOUT_MS / 1000)}秒で答えがありませんでした` };
+        readTimes?.calls.push({ model: m, ms: performance.now() - tc, ok: false });
+        lastErr = e;
+        if (e?.code === 'bad_key' || e?.code === 'no_credit') return finish(reject, e);   // キーや残高の問題はどのモデルでも同じ
+        if (e?.code === 'busy' || e?.code === 'rate_limited' || /^404/.test(String(e?.message || ''))) markBusy(m, e.code);
+        launch(false);   // 待たずに次のモデルへ
+      }).finally(() => clearTimeout(perCall));
+    };
+    launch(false);
+  });
+}
 // Geminiが混み合っているときに切り替える、無料枠で使えるモデル（上から順に試す）
-const GEMINI_FALLBACK = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+const GEMINI_FALLBACK = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'];
 const GEMINI_NAMES = { 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.6-flash': 'Gemini 3.6 Flash', 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite', 'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite', 'gemini-4-argon': 'Gemini 4 Argon' };
 
 async function readViaOCR(img) {
@@ -2430,7 +2474,7 @@ async function readReceipt(mode) {
         setStatus(e.code === 'busy' ? 'AIが混み合っていて、別のモデルでも読めませんでした。少し時間をおいて「AIで読み直す」を押してください。' : 'AIの無料枠の回数の上限に達しました。時間をおくか明日、「AIで読み直す」を押してください。', { acts: [['retry-ai', 'AIで読み直す'], ['retry-ocr', '端末内OCRで読む']] });
         return;
       }
-      const why = { rate_limited: 'AIの利用回数の上限に達しました', not_granted: 'AIの利用が許可されませんでした', image_rejected: '画像をAIに送れませんでした', invalid_json: 'AIの答えを読み取れませんでした', truncated: 'AIの答えが途中で切れました',
+      const why = { rate_limited: 'AIの利用回数の上限に達しました', not_granted: 'AIの利用が許可されませんでした', image_rejected: '画像をAIに送れませんでした', invalid_json: 'AIの答えを読み取れませんでした', truncated: 'AIの答えが途中で切れました', timeout: 'AIから答えが届きませんでした',
         bad_key: 'APIキーが正しくありません（設定で確認してください）', no_credit: 'APIの残高や利用枠が足りません', busy: 'AIが混み合っています', offline: '通信できませんでした', api_error: 'AIでエラーが起きました' }[e?.code] || 'AIが使えませんでした';
       setStatus(`${why}。端末内OCRに切り替えます…`, { busy: true });
       // 原因を後から確かめられるよう、エラーの中身（キーは含まない）を短く添える
