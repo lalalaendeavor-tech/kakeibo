@@ -218,6 +218,28 @@ button.wcol{min-height:0;display:flex;flex-direction:column;align-items:center;g
 
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:8;padding:16px}
 .sheet[hidden]{display:none}.sheet .panel{width:min(480px,100%)}
+/* 月の収支グラフ */
+:root{--inc:light-dark(#4d7f6d,#7fc3a8);--uncat:light-dark(#9a948c,#77716a)}
+.charts h2{margin-bottom:10px}
+.cmp{display:grid;gap:8px;margin-bottom:6px}
+.cmp-row{display:grid;grid-template-columns:5.2em minmax(0,1fr) auto;gap:8px;align-items:center}
+.cmp-l{font-size:14px;line-height:1.2}.cmp-l small{display:block;font-size:11px;color:var(--sub)}
+.cmp-bar{display:flex;height:22px;background:var(--soft);border-radius:6px;overflow:hidden}.cmp-bar i{display:block;height:100%}
+.cmp-bar i+i{box-shadow:inset 2px 0 0 var(--panel)}
+.cmp-row b.amt{font-size:16px;min-width:6.2em;text-align:right}
+.cmp-res{margin:4px 0 0;font-size:15px}.cmp-res b{font-size:18px}.cmp-res.neg{color:var(--acc);font-weight:700}
+.charts-g{display:grid;gap:14px;margin-top:12px}
+@media(min-width:760px){.charts-g{grid-template-columns:1fr 1fr}}
+.chart{border-top:1px solid var(--line);padding-top:10px}.chart h3{margin-bottom:6px}
+.chart-b{display:grid;grid-template-columns:minmax(110px,38%) minmax(0,1fr);gap:12px;align-items:center}
+.donut{width:100%;height:auto;display:block}
+.donut text{text-anchor:middle;fill:var(--ink);font-family:inherit}.donut .dn-c{font-size:5px;font-weight:700}.donut .dn-s{font-size:3.2px;fill:var(--sub)}
+.donut circle.dn-empty{stroke-width:5.6}
+.lg{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:14px}
+.lg li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:6px;align-items:center}
+.lg i{width:12px;height:12px;border-radius:3px;display:block}.lg i.dn-empty{outline:1px solid var(--line);outline-offset:-1px}
+.lg-n{line-height:1.25;overflow-wrap:anywhere}.lg-n small{display:block;font-size:11px;color:var(--sub)}
+.lg-v{text-align:right;line-height:1.2;white-space:nowrap}.lg-v small{display:block;font-size:12px;color:var(--sub)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>

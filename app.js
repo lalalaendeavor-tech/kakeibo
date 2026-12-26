@@ -142,6 +142,64 @@ function envelope(b, s) {
     ${cats.length ? `<div class="cats">${cats.map(([c, v]) => `<span>${esc(c)}</span><span class="amt">${yen(v)}</span>`).join('')}</div>` : ''}
   </div>`;
 }
+/* ---------- 月の収支を円グラフで（ホーム） ----------
+   人間工学のねらい：切れ目は多くて7つ（残りは「その他」）、凡例は円グラフと同じ順・同じ色で金額と％を並べる、
+   赤は「手取りを超えた」ときだけ。 */
+function donut(slices, center, sub, label) {
+  const tot = slices.reduce((a, x) => a + x.v, 0);
+  let acc = 0;
+  const arcs = tot > 0 ? slices.map(x => {
+    const p = x.v / tot * 100, gap = slices.length > 1 && p > 1.2 ? 0.6 : 0;
+    const el = `<circle r="15.915" cx="21" cy="21" fill="none" stroke-width="6.4" style="stroke:${x.c}" stroke-dasharray="${(p - gap).toFixed(2)} ${(100 - p + gap).toFixed(2)}" stroke-dashoffset="${(25 - acc).toFixed(2)}"${x.empty ? ' class="dn-empty"' : ''}></circle>`;
+    acc += p; return el;
+  }).join('') : '';
+  return `<svg class="donut" viewBox="0 0 42 42" role="img" aria-label="${esc(label)}"><circle r="15.915" cx="21" cy="21" fill="none" stroke-width="6.4" style="stroke:var(--soft)"></circle>${arcs}
+    <text x="21" y="20" class="dn-c">${esc(center)}</text><text x="21" y="25.2" class="dn-s">${esc(sub)}</text></svg>`;
+}
+function legend(slices, base) {
+  return `<ul class="lg">${slices.map(x => `<li><i style="background:${x.c}"${x.empty ? ' class="dn-empty"' : ''}></i><span class="lg-n">${esc(x.n)}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><span class="lg-v"><b class="amt">${yen(x.v)}</b><small class="num">${base > 0 ? Math.round(x.v / base * 100) + '%' : ''}</small></span></li>`).join('')}</ul>`;
+}
+function monthCharts(s) {
+  const r = st.settings().ratios, B = C.BUCKETS;
+  const out = s.spend + s.saved, inc = s.takeHome, special = s.used.special;
+  if (!inc && !out && !special) return `<div class="panel"><h2>${monthLabel(s.ym)}の収支</h2><p class="empty" style="padding:12px 0">収入や支出を記録すると、ここに円グラフが出ます</p></div>`;
+  // 1) 収入と支出をくらべる横棒（同じものさし）
+  const scale = Math.max(inc, out, 1), w = v => (v / scale * 100).toFixed(1);
+  const segs = [['needs', s.used.needs], ['wants', s.used.wants], ['uncat', s.uncat], ['savings', s.saved]].filter(x => x[1] > 0);
+  const segColor = k => k === 'uncat' ? 'var(--uncat)' : B[k].color;
+  const segName = k => k === 'uncat' ? '未分類' : k === 'savings' ? '先取り貯蓄' : B[k].name;
+  const over = out - inc;
+  const bars = `<div class="cmp">
+    <div class="cmp-row"><span class="cmp-l">収入<small>手取り</small></span><span class="cmp-bar"><i style="width:${w(inc)}%;background:var(--inc)"></i></span><b class="amt">${yen(inc)}</b></div>
+    <div class="cmp-row"><span class="cmp-l">出たお金<small>支出＋貯蓄</small></span><span class="cmp-bar">${segs.map(([k, v]) => `<i style="width:${w(v)}%;background:${segColor(k)}" title="${segName(k)}"></i>`).join('')}</span><b class="amt">${yen(out)}</b></div>
+    <p class="cmp-res ${over > 0 ? 'neg' : ''}">${inc ? (over > 0 ? `手取りを <b class="amt">${yen(over)}</b> 超えています` : `手元に残る額 <b class="amt">${yen(-over)}</b>`) : '手取りがまだ記録されていません'}</p>
+    ${special ? `<p class="sub">特別費 ${yen(special)} は5:2:3の枠外（年間予算から）なので、ここには入れていません</p>` : ''}</div>`;
+  // 2) 手取りの使い道（5:2:3）
+  const use = [
+    { n: 'NEEDS 基本生活費', note: `目標${r.needs}%`, v: s.used.needs, c: B.needs.color },
+    { n: 'WANTS 予備費', note: `目標${r.wants}%`, v: s.used.wants, c: B.wants.color },
+    { n: '先取り貯蓄', note: `目標${r.savings}%`, v: s.saved, c: B.savings.color },
+    { n: '未分類', v: s.uncat, c: 'var(--uncat)' },
+  ].filter(x => x.v > 0);
+  if (inc > out) use.push({ n: 'まだ使っていない', v: inc - out, c: 'var(--soft)', empty: true });
+  const useBase = Math.max(inc, out);
+  const chart1 = `<div class="chart"><h3>手取りの使い道</h3><div class="chart-b">${donut(use, inc ? yen(inc) : '—', '手取り', `手取りの使い道：${use.map(x => `${x.n} ${yen(x.v)}`).join('、')}`)}${legend(use, useBase)}</div>
+    <p class="sub">％は手取りに対する割合です${over > 0 ? '（手取りを超えた分も含めて100%）' : ''}</p></div>`;
+  // 3) 支出のカテゴリ別（多い順、7つまで）
+  const shade = {};
+  const cats = Object.entries(s.cats).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([c, v]) => {
+    const b = c === 'ふるさと納税' ? 'special' : c === C.UNCAT ? null : C.bucketOf(c);
+    const k = shade[b] = (shade[b] ?? -1) + 1;
+    const col = b ? (k ? `color-mix(in srgb, ${B[b].color} ${Math.max(40, 100 - k * 20)}%, var(--panel))` : B[b].color) : 'var(--uncat)';
+    return { n: c, v, c: col, note: b ? B[b].name : '' };
+  });
+  let top = cats.slice(0, 6);
+  if (cats.length > 7) { const rest = cats.slice(6); top.push({ n: `その他（${rest.length}項目）`, v: rest.reduce((a, x) => a + x.v, 0), c: 'var(--line)' }); } else top = cats;
+  const catTot = cats.reduce((a, x) => a + x.v, 0);
+  const chart2 = catTot ? `<div class="chart"><h3>支出のカテゴリ別</h3><div class="chart-b">${donut(top, yen(catTot), '支出の合計', `支出のカテゴリ別：${top.map(x => `${x.n} ${yen(x.v)}`).join('、')}`)}${legend(top, catTot)}</div>
+    <p class="sub">％は支出の合計（特別費を含む）に対する割合です</p></div>` : '';
+  return `<div class="panel charts"><h2>${monthLabel(s.ym)}の収支</h2>${bars}<div class="charts-g">${chart1}${chart2}</div></div>`;
+}
 function renderHome() {
   settledCache = C.settledIds(st);
   const s = C.monthStats(st, month, today()), closed = st.isClosed(month), set = st.settings();
@@ -173,6 +231,7 @@ function renderHome() {
       ${sp.budget ? `<div class="meter"><i class="${sp.spent > sp.budget ? 'over' : ''}" style="width:${Math.min(100, sp.spent / sp.budget * 100).toFixed(1)}%"></i></div>
       <div class="msg ${spRemain < 0 ? 'over' : ''}">${spRemain >= 0 ? `残り ${yen(spRemain)}` : `予算を ${yen(-spRemain)} 超えています`}${sp.bonus ? `／ボーナスから ${yen(sp.bonus)} を財源に` : ''}</div>` : `<div class="msg">設定画面で年間予算を入れると、残りが表示されます</div>`}
     </div>
+    ${monthCharts(s)}
     <div class="panel" style="padding:0;overflow:hidden"><div class="row" style="padding:12px 16px 4px"><h2>この月の記録</h2><a class="btn ghost" style="min-height:36px;font-size:14px;border:0" href="#list">すべて見る</a></div>
       ${recent.length ? recent.map(txRow).join('') : '<div class="empty">「記録」からレシートを撮るか、金額を入れてください</div>'}</div>
     <div class="actions">${closed ? `<button class="wide" data-act="reopen">締めを解除する</button>` : `<button class="wide" data-act="close">${monthLabel(month)}を締める（編集をロック）</button>`}</div>`;
