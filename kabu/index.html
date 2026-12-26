@@ -95,6 +95,16 @@ td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}
 .warn{background:light-dark(#fff4f4,#2a1416);border-radius:10px;padding:9px 12px;font-size:13px;margin:8px 0}
 .empty{text-align:center;color:var(--mut);padding:30px 10px}
 svg.chart text{font-size:11px;fill:var(--mut)}
+.yu .nm{font-weight:800;font-size:16px}
+.yt{font-size:24px;font-weight:800;color:var(--red);font-variant-numeric:tabular-nums;line-height:1.1}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;background:var(--soft);margin-right:6px;vertical-align:1px}
+.tag.gold{background:#a16207;color:#fff}
+.kv3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 8px;font-size:13px}
+.kv3 b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+.kv3 span{color:var(--mut);font-size:12px}
+a.btn{text-decoration:none;display:inline-flex;align-items:center;color:var(--ink)}
+.hm g{cursor:pointer}.hm text{pointer-events:none}
+.legend{height:10px;border-radius:5px;margin:8px 0 2px}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
 </style>
 </head>
@@ -104,6 +114,7 @@ svg.chart text{font-size:11px;fill:var(--mut)}
 <nav class="tabs">
 <button data-v="home" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>ホーム</button>
 <button data-v="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>割安株を探す</button>
+<button data-v="yutai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="5" rx="1"/><path d="M5 13v7h14v-7M12 8v12M12 8C10 4 6 4 6 6.5S10 8 12 8zm0 0c2-4 6-4 6-1.5S14 8 12 8z"/></svg>株主優待</button>
 <button data-v="compare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>比較</button>
 <button data-v="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>設定</button>
 </nav>
@@ -220,11 +231,14 @@ function renderHome(){setTitle("株価判定");$("refresh").hidden=false;
  $("main").innerHTML=`<div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
  <input id="q" type="search" placeholder="社名かコード（トヨタ、7203、AAPL）" autocomplete="off" enterkeyhint="search" aria-label="銘柄を検索"></div>
  <div id="sugg" class="sugg"></div>
- <h2>ウォッチリスト</h2><div id="hst" class="status"></div><div id="wlist"></div>
+ <div class="row" style="justify-content:space-between;margin:14px 4px 6px"><h2 style="margin:0">ウォッチリスト</h2>
+ <div class="seg" id="hmode" style="width:12.5em">${[["list","リスト"],["heat","ヒートマップ"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${homeMode===k}">${l}</button>`).join("")}</div></div>
+ <div id="hst" class="status"></div><div id="wlist"></div>
  <p class="hint" style="margin:8px 4px">銘柄を押すと詳しい判定を開きます。詳細画面の ☆ でウォッチリストに入れたり外したりできます。</p>`;
  const q=$("q");
  q.addEventListener("input",()=>{clearTimeout(suggTimer);suggTimer=setTimeout(()=>suggest(q.value),280)});
  q.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const v=q.value.trim();if(v&&looksCode(v))openDetail(norm(v));else suggest(v)}});
+ for(const b of $("hmode").querySelectorAll("button"))b.onclick=()=>{homeMode=b.dataset.k;S.set("homeMode",homeMode);for(const x of $("hmode").querySelectorAll("button"))x.setAttribute("aria-pressed",x.dataset.k===homeMode);drawWatch()};
  drawWatch();loadWatch(false)}
 async function suggest(v){const box=$("sugg");if(!box)return;v=v.trim();if(!v){box.innerHTML="";return}
  let html="";if(looksCode(v)){const t=norm(v);html+=`<button data-open="${esc(t)}"><b>${esc(short(t))}</b><span>このコードで判定する</span></button>`}
@@ -235,10 +249,11 @@ async function suggest(v){const box=$("sugg");if(!box)return;v=v.trim();if(!v){b
  bindOpen(box)}
 function drawWatch(){const box=$("wlist");if(!box)return;
  if(!wl.length){box.innerHTML=`<div class="empty">ウォッチリストは空です。上の検索から銘柄を開き、☆を押すと入ります。</div>`;return}
+ if(homeMode==="heat"){box.innerHTML=heatmapHtml();bindHeat();bindOpen(box);return}
  box.innerHTML=wl.map(tk=>{const c=db[tk];const r=c?analyze(tk,c.d):null;return r?stockCard(r):placeholderCard(tk,c&&c.err?"取得できませんでした":"読み込み中…")}).join("");bindOpen(box)}
 async function loadWatch(force){if(homeLoading)return;homeLoading=true;
  try{status("hst","株価を更新中…",false,true);
-  try{if(force)for(const t of wl)if(quotes[t])quotes[t].at=0;await getQuotes(wl)}catch(e){status("hst",e.message,true)}
+  try{if(force)for(const t of wl)if(quotes[t])quotes[t].at=0;await getQuotes(homeMode==="heat"&&hmSize==="mc"?wl.concat(["JPY=X"]):wl)}catch(e){status("hst",e.message,true)}
   drawWatch();const need=wl.filter(t=>force||!db[t]||Date.now()-db[t].at>STOCK_TTL);
   for(let i=0;i<need.length;i++){status("hst",`指標を読み込み中（${i+1}/${need.length}）…`,false,true);
    try{await getStock(need[i],force)}catch(e){db[need[i]]=db[need[i]]||{at:0,d:null,err:1}}drawWatch()}
@@ -308,6 +323,7 @@ function drawDetail(tk,errMsg){const c=db[tk];if(!c||!c.d)return;const r=analyze
   ${r.notes.map(n=>`<div class="warn">${esc(n)}</div>`).join("")}
   <div style="margin-top:8px">${comments(r)}</div>
  </div>
+ ${yuDetail(r)}
  <h2>5つの評価（各20点）</h2>
  <div class="card">${r.scores.map((s,i)=>`<div class="ax"><div class="h"><span>${AX[i]}</span><span style="color:${scColor(s)}">${s}点</span></div><div class="t"><b style="width:${s*5}%;background:${scColor(s)}"></b></div><div class="hint">${esc(axisWhy(r,i))}</div></div>`).join("")}</div>
  <h2>理論株価</h2>
@@ -368,6 +384,169 @@ function drawFind(){const out=$("fout");if(!out)return;const R=findRes;
  $("fwl").onclick=()=>{let n=0;for(const r of rows)if(!wl.includes(r.tk)){wl.push(r.tk);n++}S.set("wl",wl);saveDb();status("fst",`${n}銘柄をウォッチリストに入れました。`)};
  bindOpen(out)}
 
+/* ================= 株主優待 ================= */
+const YU_ASOF="2026年11〜12月";
+const YU_KINDS=["食事","買物","ポイント","自社製品","金券","交通"];
+// [コード, 社名, 権利確定月, 必要株数, 年間の優待額（円・必要株数のとき、換算できないものはnull）, 種類, 内容, 条件]
+const YUTAI=[
+ ["2702","日本マクドナルドHD",[6,12],100,null,"食事","バーガー・サイド・ドリンクの無料引換券のつづり（年2回）","保有期間の条件あり"],
+ ["3197","すかいらーくHD",[6,12],100,4000,"食事","ガスト・バーミヤンなどで使える電子優待券 2,000円分×年2回","次の権利日から6か月以上の継続保有が条件"],
+ ["3387","クリエイト・レストランツHD",[2,8],100,3000,"食事","グループ店の食事券 1,500円分×年2回","長く持つと増える"],
+ ["3397","トリドールHD",[3,9],100,6000,"食事","丸亀製麺などの食事割引カード 3,000円分×年2回",""],
+ ["3543","コメダHD",[2,8],100,2000,"食事","KOMECA（電子マネー）1,000円分×年2回。議決権を行使すると＋500円",""],
+ ["3561","力の源HD",[3,9],100,4000,"食事","一風堂などの食事券 2,000円分×年2回","1年以上持つと増える"],
+ ["7550","ゼンショーHD",[3,9],100,2000,"食事","すき家などの食事券 1,000円分×年2回",""],
+ ["3097","物語コーポレーション",[6,12],100,7000,"食事","焼肉きんぐ・丸源ラーメンなどの食事券 3,500円分×年2回","保有期間の条件あり"],
+ ["7616","コロワイド",[3,9],500,40000,"食事","牛角・かっぱ寿司などで使える優待ポイント 20,000円分×年2回",""],
+ ["2751","テンポスHD",[4,10],100,6000,"食事","グループ店の食事券 3,000円分×年2回","保有期間の条件あり"],
+ ["7674","NATTY SWANKY HD",[1,7],100,20000,"食事","肉汁餃子のダンダダンの食事券 10,000円分×年2回",""],
+ ["3193","エターナルホスピタリティG",[1,7],100,1000,"食事","鳥貴族の食事券 500円分×年2回",""],
+ ["7678","あさくま",[1,7],100,4000,"食事","ステーキのあさくまの食事券（年2回）",""],
+ ["9842","アークランズ",[2,8],100,2200,"食事","かつやなどの食事券（年2回）",""],
+ ["3048","ビックカメラ",[2,8],100,3000,"買物","買物優待券（年3,000円分）","1年以上で＋1,000円、2年以上で＋2,000円"],
+ ["8267","イオン",[2,8],100,null,"買物","オーナーズカード（買物額に応じてキャッシュバック）","持ち株が多いほど戻る率が上がる"],
+ ["7545","西松屋チェーン",[2,8],100,2000,"買物","買物カード 1,000円分×年2回",""],
+ ["7936","アシックス",[6,12],100,null,"買物","直営店・オンラインストアの割引券",""],
+ ["9831","ヤマダHD",[3,9],100,3000,"買物","買物優待券 1,500円分×年2回",""],
+ ["2678","アスクル",[5,11],100,4000,"買物","LOHACOクーポン 2,000円分×年2回",""],
+ ["9278","ブックオフGHD",[5],100,null,"買物","買物券と本の買取金額20%アップ券","3年以上持つと増える"],
+ ["2792","ハニーズHD",[5],100,3000,"買物","買物割引券","保有期間の条件あり"],
+ ["3415","TOKYO BASE",[1],100,2000,"買物","買物割引券 2,000円分",""],
+ ["9251","AB&Company",[10],100,8000,"買物","オンラインストアの割引",""],
+ ["6630","ヤーマン",[12],100,5000,"買物","30%割引クーポン（最大5,000円引き。上限額で計算）",""],
+ ["3088","マツキヨココカラ&カンパニー",[3,9],100,4000,"ポイント","ポイント 2,000×年2回（寄付も選べる）","持ち株が多いほど増える"],
+ ["9432","NTT",[3],100,1500,"ポイント","dポイント 1,500","2年以上の継続保有が条件"],
+ ["9434","ソフトバンク",[3,9],100,null,"ポイント","PayPayマネーライト","継続保有などの条件あり"],
+ ["2501","サッポロHD",[12],100,1000,"ポイント","電子ポイント 1,000（1ポイント＝1円）","2027年から1年以上の継続保有が条件"],
+ ["7590","タカショー",[1,7],500,3000,"ポイント","ガーデン用品のポイント 3,000",""],
+ ["3167","TOKAI HD",[3,9],100,null,"自社製品","ミネラルウォーター・QUOカード・ポイントから選択",""],
+ ["2531","宝HD",[3],100,1000,"自社製品","グループ商品","1年以上の保有が条件（3年以上でより充実）"],
+ ["2573","北海道コカ・コーラボトリング",[6,12],100,9000,"自社製品","Coke ONドリンクチケット 4,500円分などから選択×年2回",""],
+ ["2590","ダイドーGHD",[1,7],100,6000,"自社製品","グループ商品の詰め合わせ","保有期間の条件あり"],
+ ["2198","アイ・ケイ・ケイHD",[4],100,2200,"自社製品","オリジナル菓子","保有期間の条件あり"],
+ ["8095","アステナHD",[11],100,3000,"自社製品","自社製品","保有期間の条件あり"],
+ ["7313","テイ・エステック",[3],100,3000,"自社製品","食品ギフトと交換できるポイント 3,000円分","長く持つと増える"],
+ ["8228","マルイチ産商",[9],100,2000,"自社製品","レトルトカレー","6か月以上の保有が条件"],
+ ["2935","ピックルスHD",[2],100,1500,"自社製品","グループ商品",""],
+ ["3641","パピレス",[3],100,11000,"金券","電子書籍Renta!のギフトコード 11,000円分",""],
+ ["1419","タマホーム",[11],100,2000,"金券","オリジナルQUOカード","長く持つと増える"],
+ ["6533","オーケストラHD",[12],200,15000,"金券","デジタルギフト 15,000円分",""],
+ ["7097","さくらさくプラス",[1,7],200,20000,"金券","QUOカード 10,000円分×年2回",""],
+ ["9023","東京メトロ",[3,9],100,null,"交通","株主優待乗車証（年3枚以上）",""],
+ ["9202","ANAHD",[3,9],100,null,"交通","国内線の株主優待割引券",""],
+].map(([c,n,m,s,v,k,p,lt])=>({tk:c+".T",c,n,m,s,v,k,p,lt,needLong:/条件/.test(lt)}));
+const yuOf=tk=>YUTAI.find(y=>y.tk===tk);
+let yuState=S.get("yu",{month:0,kind:"",budget:0,noLong:false,sort:"total"});
+let yuData=S.get("yuData",null),yuLoading=false,yuJudging=false;
+const jstMonth=()=>+new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Tokyo",month:"numeric"}).format(new Date());
+function yuCalc(y,price,dps){
+ if(price===undefined){const q=yuData&&yuData.rows&&yuData.rows[y.tk];const d=db[y.tk]&&db[y.tk].d;
+  price=q&&ok(q.price)?q.price:quotes[y.tk]&&quotes[y.tk].q&&ok(quotes[y.tk].q.price)?quotes[y.tk].q.price:d?num(d.price):null;
+  dps=q&&ok(q.dps)?q.dps:d?num(d.dps):null}
+ const cost=ok(price)?price*y.s:null,dy=ok(dps)&&ok(price)&&price>0?dps/price*100:null,yy=ok(y.v)&&ok(cost)&&cost>0?y.v/cost*100:null;
+ const d=db[y.tk]&&db[y.tk].d,r=d?analyze(y.tk,d):null;
+ return{...y,price,dps,cost,dy,yy,total:ok(price)?(dy||0)+(yy||0):null,r,good:!!(r&&r.total>=70&&ok(price)&&(dy||0)+(yy||0)>=3)}}
+function renderYutai(){setTitle("株主優待");$("refresh").hidden=false;const f=yuState,cm=jstMonth();
+ $("main").innerHTML=`<div class="card">
+  <p class="hint" style="margin:0 2px 6px">権利確定月</p>
+  <div class="chips" id="ym">${[[0,"すべて"],[-1,`今月（${cm}月）`],[-2,`来月（${cm%12+1}月）`],...[1,2,3,4,5,6,7,8,9,10,11,12].map(m=>[m,m+"月"])].map(([k,l])=>`<button data-k="${k}" aria-pressed="${f.month===k}">${l}</button>`).join("")}</div>
+  <p class="hint" style="margin:8px 2px 6px">優待の種類</p>
+  <div class="chips" id="yk">${[["","すべて"],...YU_KINDS.map(k=>[k,k])].map(([k,l])=>`<button data-k="${k}" aria-pressed="${f.kind===k}">${l}</button>`).join("")}</div>
+  <p class="hint" style="margin:8px 2px 6px">必要な資金</p>
+  <div class="seg" id="yb">${[[0,"すべて"],[1e5,"10万円まで"],[3e5,"30万円まで"],[5e5,"50万円まで"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${f.budget===k}">${l}</button>`).join("")}</div>
+  <label class="switch"><span>長く持つことが条件の優待を外す</span><input type="checkbox" id="yl" ${f.noLong?"checked":""}></label>
+ </div>
+ <div id="yst" class="status"></div><div id="yout"></div>`;
+ for(const b of $("ym").querySelectorAll("button"))b.onclick=()=>{f.month=+b.dataset.k;S.set("yu",f);renderYutai()};
+ for(const b of $("yk").querySelectorAll("button"))b.onclick=()=>{f.kind=b.dataset.k;S.set("yu",f);renderYutai()};
+ for(const b of $("yb").querySelectorAll("button"))b.onclick=()=>{f.budget=+b.dataset.k;S.set("yu",f);renderYutai()};
+ $("yl").onchange=e=>{f.noLong=e.target.checked;S.set("yu",f);drawYutai()};
+ drawYutai();if(!yuData||Date.now()-yuData.at>10*60e3)loadYutai(false)}
+async function loadYutai(force){if(yuLoading)return;if(!force&&yuData&&Date.now()-yuData.at<10*60e3){drawYutai();return}yuLoading=true;
+ status("yst","株価と配当を読み込み中…",false,true);
+ try{const j=await api({action:"multi",symbols:YUTAI.map(y=>y.tk).join(",")});const rows={};
+  for(const r of j.rows||[])if(r&&r.symbol&&ok(r.price)){rows[r.symbol]=r;quotes[r.symbol]={at:Date.now(),q:{price:r.price,change_pct:r.change_pct,price_time:r.price_time}}}
+  yuData={at:Date.now(),rows};S.set("yuData",yuData);S.set("quotes",quotes);if(view==="yutai"){status("yst","");drawYutai()}}
+ catch(e){if(view==="yutai")status("yst",e.message,true)}finally{yuLoading=false}}
+function yuRows(){const f=yuState,cm=jstMonth(),mon=f.month===-1?cm:f.month===-2?cm%12+1:f.month;
+ let rows=YUTAI.map(y=>yuCalc(y)).filter(y=>(!mon||y.m.includes(mon))&&(!f.kind||y.k===f.kind)&&(!f.noLong||!y.needLong)&&(!f.budget||(ok(y.cost)&&y.cost<=f.budget)));
+ const key={total:y=>y.total??-1,yu:y=>y.yy??-1,cost:y=>-(y.cost??1e12),score:y=>y.r?y.r.total:-1}[f.sort]||(y=>y.total??-1);
+ return rows.sort((a,b)=>key(b)-key(a)||(b.total??-1)-(a.total??-1))}
+function yuCard(y){const lt=y.lt?`<p class="hint" style="margin:4px 0 0">${y.needLong?"⏳ ":"＋ "}${esc(y.lt)}</p>`:"";
+ return`<div class="card yu"><div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap">
+  <div style="flex:1"><div class="nm">${esc(y.n)}${y.good?' <span class="tag gold">優良</span>':""}</div><div class="hint">${esc(y.c)}・権利 ${y.m.map(m=>m+"月").join("・")}・${y.s}株から</div></div>
+  <div style="text-align:end"><div class="yt">${ok(y.total)?pc(y.total,2):"–"}</div><div class="hint">配当＋優待${ok(y.v)?"":"（優待は金額なし）"}</div></div></div>
+  <p style="margin:8px 0 0"><span class="tag">${esc(y.k)}</span>${esc(y.p)}</p>${lt}
+  <div class="kv3"><div><b>${ok(y.cost)?fp(y.cost,"JPY"):"–"}</b><span>必要な資金</span></div><div><b>${pc(y.dy,2)}</b><span>配当利回り</span></div><div><b>${ok(y.yy)?pc(y.yy,2):"–"}</b><span>優待利回り${ok(y.v)?`（年${y.v.toLocaleString("ja-JP")}円）`:""}</span></div></div>
+  <div class="row">${y.r?`<span class="badge" style="background:${y.r.rank[2]}">${y.r.rank[0]}</span><span class="hint" style="margin-right:auto">${y.r.total}点</span>`:`<span class="hint" style="margin-right:auto">判定はまだ</span>`}
+  <button class="btn" data-open="${esc(y.tk)}">詳しく</button><button class="btn" data-star="${esc(y.tk)}">${wl.includes(y.tk)?"★":"☆"}</button>
+  <a class="btn" href="https://www.google.com/search?q=${encodeURIComponent(y.n+" 株主優待")}" target="_blank" rel="noopener">最新を確認</a></div></div>`}
+function drawYutai(){const out=$("yout");if(!out)return;const f=yuState,rows=yuRows(),notJudged=rows.filter(y=>!y.r).length;
+ out.innerHTML=`<div class="chips" id="ys">${[["total","配当＋優待の利回り順"],["yu","優待利回り順"],["cost","資金が少ない順"],["score","判定の点数順"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${f.sort===k}">${l}</button>`).join("")}</div>
+  <h2>${rows.length}銘柄</h2>
+  ${rows.length&&notJudged?`<button class="btn" id="yj" style="width:100%" ${yuJudging?"disabled":""}>${yuJudging?"判定しています…":`表示中の${notJudged}銘柄を5つの軸で判定する`}</button>`:""}
+  ${rows.map(yuCard).join("")||`<div class="empty">条件に合う銘柄がありません。条件をゆるめてください。</div>`}
+  <div class="card"><p class="hint" style="margin:0">「優良」は、5つの軸の判定がA以上で、配当と優待を合わせた利回りが3%以上の銘柄です。優待の内容は株主優待の比較サイトの公開情報（${YU_ASOF}時点）をもとにまとめたもので、変更や廃止があります。買う前に「最新を確認」から会社の発表を確かめてください。優待を受け取るには、権利確定日の2営業日前（権利付き最終日）までに買う必要があります。優待利回りは必要株数を今の株価で買った場合の目安です。</p></div>`;
+ for(const b of $("ys").querySelectorAll("button"))b.onclick=()=>{f.sort=b.dataset.k;S.set("yu",f);drawYutai()};
+ for(const b of out.querySelectorAll("[data-star]"))b.onclick=()=>{const t=b.dataset.star;if(wl.includes(t))wl=wl.filter(x=>x!==t);else wl.push(t);S.set("wl",wl);saveDb();drawYutai()};
+ if($("yj"))$("yj").onclick=judgeYutai;bindOpen(out)}
+async function judgeYutai(){if(yuJudging)return;yuJudging=true;const need=yuRows().filter(y=>!y.r).map(y=>y.tk);drawYutai();
+ let i=0,done=0;const worker=async()=>{while(i<need.length){const t=need[i++];try{await getStock(t,false)}catch(e){}done++;if(view==="yutai")status("yst",`判定中（${done}/${need.length}）…`,false,true)}};
+ await Promise.all([worker(),worker(),worker()]);yuJudging=false;if(view==="yutai"){status("yst","");drawYutai()}}
+function yuDetail(r){const y=yuOf(r.tk);if(!y)return"";const c=yuCalc(y,r.price,r.dps);
+ return`<h2>株主優待</h2><div class="card yu"><p style="margin:0"><span class="tag">${esc(y.k)}</span>${esc(y.p)}</p>${y.lt?`<p class="hint" style="margin:4px 0 0">${y.needLong?"⏳ ":"＋ "}${esc(y.lt)}</p>`:""}
+  <div class="kv3"><div><b>${y.m.map(m=>m+"月").join("・")}</b><span>権利確定月</span></div><div><b>${y.s}株・${ok(c.cost)?fp(c.cost,"JPY"):"–"}</b><span>必要な株数・資金</span></div><div><b>${ok(c.total)?pc(c.total,2):"–"}</b><span>配当＋優待の利回り</span></div></div>
+  <p class="hint" style="margin:0">優待利回り ${ok(c.yy)?pc(c.yy,2):"–（金額に換算できない優待）"}。内容は${YU_ASOF}時点の公開情報です。<a href="https://www.google.com/search?q=${encodeURIComponent(y.n+" 株主優待")}" target="_blank" rel="noopener">最新を確認</a></p></div>`}
+
+/* ================= ヒートマップ ================= */
+let homeMode=S.get("homeMode","list"),hmColor=S.get("hmColor","chg"),hmSize=S.get("hmSize","eq");
+const HM_C=[["chg","前日比"],["total","総合点"],["0","割安性"],["1","収益性"],["2","成長性"],["3","財務"],["4","配当"],["up","理論株価との差"]];
+const mix=(a,b,t)=>{const h=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));const A=h(a),B=h(b);return"#"+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,"0")).join("")};
+const NEU="#8b8b95";
+function div3(t,neg,pos){t=Math.max(-1,Math.min(1,t));return t>=0?mix(NEU,pos,t):mix(NEU,neg,-t)}
+function seq3(t){t=Math.max(0,Math.min(1,t));return t<.5?mix("#c0392b","#d9a400",t*2):mix("#d9a400","#1e9e55",(t-.5)*2)}
+function hmInfo(r){const k=hmColor;
+ if(k==="chg"){const v=r.pq.change_pct;return ok(v)?[div3(v/3,"#1f6fd1","#d7263d"),pc(v,2,true)]:[NEU,"–"]}
+ if(k==="total")return[seq3((r.total-40)/45),r.total+"点"];
+ if(k==="up")return ok(r.dMed)?[div3(r.dMed/40,"#c0392b","#1e9e55"),pc(r.dMed,0,true)]:[NEU,"–"];
+ const s=r.scores[+k];return[seq3((s-4)/16),s+"点"]}
+function hmLegend(){const k=hmColor;
+ if(k==="chg")return[`linear-gradient(90deg,#1f6fd1,${NEU},#d7263d)`,"−3%以下","0%","＋3%以上"];
+ if(k==="up")return[`linear-gradient(90deg,#c0392b,${NEU},#1e9e55)`,"割高 −40%","株価＝理論株価","割安 ＋40%"];
+ return[`linear-gradient(90deg,#c0392b,#d9a400,#1e9e55)`,k==="total"?"40点以下":"4点","",k==="total"?"85点以上":"20点"]}
+function squarify(items,x,y,w,h){const out=[];let rest=items.slice();
+ while(rest.length){const sd=Math.min(w,h);let row=[],best=Infinity;
+  for(const it of rest){const t=row.concat(it),s=t.reduce((a,b)=>a+b.a,0),mx=Math.max(...t.map(o=>o.a)),mn=Math.min(...t.map(o=>o.a));
+   const worst=Math.max(sd*sd*mx/(s*s),s*s/(sd*sd*mn));if(worst<=best){best=worst;row=t}else break}
+  const s=row.reduce((a,b)=>a+b.a,0);
+  if(w>=h){const cw=s/h;let cy=y;for(const o of row){const ch=o.a/cw;out.push({...o,x,y:cy,w:cw,h:ch});cy+=ch}x+=cw;w-=cw}
+  else{const rh=s/w;let cx=x;for(const o of row){const cw=o.a/rh;out.push({...o,x:cx,y,w:cw,h:rh});cx+=cw}y+=rh;h-=rh}
+  rest=rest.slice(row.length)}
+ return out}
+const lum=c=>{const v=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255);return .2126*v[0]+.7152*v[1]+.0722*v[2]};
+function heatmapHtml(){const rows=wl.map(t=>db[t]&&db[t].d?analyze(t,db[t].d):null).filter(Boolean);
+ if(!rows.length)return`<div class="empty">ウォッチリストの銘柄を読み込むと、ここに色分けして並びます。</div>`;
+ const fx=quotes["JPY=X"]&&quotes["JPY=X"].q&&ok(quotes["JPY=X"].q.price)?quotes["JPY=X"].q.price:150;
+ let it=rows.map(r=>{let w=1;if(hmSize==="mc"){const mc=num(r.D.market_cap);w=ok(mc)&&mc>0?(r.cur==="USD"?mc*fx:mc):0}return{r,w}});
+ if(hmSize==="mc"){const s=it.reduce((a,b)=>a+b.w,0)||1;it.forEach(o=>o.w=Math.max(o.w,s*.015))}
+ const W=360,H=Math.round(Math.max(240,Math.min(560,140+rows.length*28))),sum=it.reduce((a,b)=>a+b.w,0);
+ it.forEach(o=>o.a=o.w/sum*W*H);it.sort((a,b)=>b.a-a.a);
+ const tiles=squarify(it,0,0,W,H),[lg,l0,l1,l2]=hmLegend();
+ const svg=tiles.map(t=>{const r=t.r,[fill,val]=hmInfo(r),tc=lum(fill)>.55?"#111":"#fff",fs=Math.max(9,Math.min(17,Math.min(t.w/5.2,t.h/3)));
+  const jp=r.mk==="JP",full=jp?dname(r):short(r.tk),maxc=Math.max(1,Math.floor((t.w-6)/(fs*(jp?1:.62)))),nm=full.length>maxc?(jp&&maxc<3?short(r.tk):full.slice(0,maxc)):full;
+  const showV=t.h>fs*2.6,cy=t.y+t.h/2;
+  return`<g data-open="${esc(r.tk)}" role="button" aria-label="${esc(full)} ${esc(val)}"><rect x="${(t.x+1).toFixed(1)}" y="${(t.y+1).toFixed(1)}" width="${Math.max(0,t.w-2).toFixed(1)}" height="${Math.max(0,t.h-2).toFixed(1)}" rx="5" fill="${fill}"/>
+  ${t.w>18&&t.h>14?`<text x="${(t.x+t.w/2).toFixed(1)}" y="${(showV?cy-fs*.15:cy+fs*.35).toFixed(1)}" text-anchor="middle" font-size="${fs.toFixed(1)}" font-weight="700" fill="${tc}">${esc(nm)}</text>`:""}
+  ${showV?`<text x="${(t.x+t.w/2).toFixed(1)}" y="${(cy+fs*1.05).toFixed(1)}" text-anchor="middle" font-size="${(fs*.85).toFixed(1)}" fill="${tc}">${esc(val)}</text>`:""}</g>`}).join("");
+ return`<div class="card" style="padding:10px"><div class="chips" id="hmc">${HM_C.map(([k,l])=>`<button data-k="${k}" aria-pressed="${hmColor===k}">${l}</button>`).join("")}</div>
+  <div class="seg" id="hms" style="margin:4px 0 8px">${[["eq","同じ大きさ"],["mc","時価総額の大きさ"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${hmSize===k}">${l}</button>`).join("")}</div>
+  <svg class="hm" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="ウォッチリストのヒートマップ">${svg}</svg>
+  <div class="legend" style="background:${lg}"></div><div class="row hint" style="justify-content:space-between;font-size:12px"><span>${l0}</span><span>${l1}</span><span>${l2}</span></div>
+  <p class="hint" style="margin:6px 2px 0">四角を押すと詳しい判定を開きます。${hmColor==="chg"?"日本の表示に合わせて、上がった銘柄が赤、下がった銘柄が青です。":""}${hmSize==="mc"?"米国株の時価総額は円に換算して比べています。":""}${rows.length<wl.length?`読み込みが終わっていない${wl.length-rows.length}銘柄は表示していません。`:""}</p></div>`}
+function bindHeat(){const c=$("hmc");if(!c)return;
+ for(const b of c.querySelectorAll("button"))b.onclick=()=>{hmColor=b.dataset.k;S.set("hmColor",hmColor);drawWatch()};
+ for(const b of $("hms").querySelectorAll("button"))b.onclick=()=>{hmSize=b.dataset.k;S.set("hmSize",hmSize);drawWatch();if(hmSize==="mc"&&!quotes["JPY=X"])getQuotes(["JPY=X"]).then(drawWatch).catch(()=>{})}}
+
 /* ================= 比較 ================= */
 function renderCompare(){setTitle("比較");$("refresh").hidden=false;
  const rows=wl.map(t=>db[t]&&db[t].d?analyze(t,db[t].d):null).filter(Boolean).sort((a,b)=>b.total-a.total);
@@ -398,7 +577,7 @@ function renderSettings(){setTitle("設定");$("refresh").hidden=true;
  ${[["per","PER（倍・低いほど◎）"],["pbr","PBR（倍・低いほど◎）"],["roe","ROE（%）"],["opm","営業利益率（%）"],["gr","売上成長率（%）"],["de","負債÷自己資本（%・低いほど◎）"],["div","配当利回り（%）"]].map(([k,l])=>`<tr><td>${l}</td><td>${TH.JP[k].join(" / ")}</td><td>${TH.US[k].join(" / ")}</td></tr>`).join("")}</table>
  <p class="hint">4つのしきい値で 4・8・12・16・20点。データがない指標は10点。割安性＝PERとPBR、収益性＝ROEと営業利益率、成長性＝売上成長率、財務＝負債÷自己資本、配当＝利回り。70点以上がA、85点以上がS。</p></div>
  <h2>ホーム画面に追加するには</h2><div class="card"><p style="margin:0">Safariでこのページを開き、下の共有ボタン（□に↑）→「ホーム画面に追加」を押します。アイコンから開くとアプリのように全画面で動きます。</p></div>
- <h2>データについて</h2><div class="card"><p style="margin:0" class="hint">株価・指標・業績は、Yahoo Financeの公開データを自分用のサーバー関数（Supabase）経由で取得しています。株価は日本株で約20分、米国株で数分以内の遅れがあり、取引時間外は直近の終値です。AIは使っていないので、追加の費用や利用回数の消費はありません。非公式のデータのため、項目が欠けたり一時的に取得できないことがあります。</p></div>`;
+ <h2>データについて</h2><div class="card"><p style="margin:0" class="hint">株価・指標・業績は、Yahoo Financeの公開データを自分用のサーバー関数（Supabase）経由で取得しています。株価は日本株で約20分、米国株で数分以内の遅れがあり、取引時間外は直近の終値です。AIは使っていないので、追加の費用や利用回数の消費はありません。非公式のデータのため、項目が欠けたり一時的に取得できないことがあります。株主優待の内容は、株主優待の比較サイトの公開情報（${YU_ASOF}時点）をもとにまとめたもので、自動では更新されません。</p></div>`;
  for(const m of["JP","US"])for(const[k]of PDEF){const el=$(`p-${m}-${k}`);el.oninput=()=>{P[m][k]=parseFloat(el.value);$(`o-${m}-${k}`).textContent=el.value;S.set("params",P)}}
  $("fcf3").onchange=e=>{fcfMode=e.target.checked?"avg3":"latest";S.set("fcfMode",fcfMode)};
  $("resetP").onclick=()=>{P=JSON.parse(JSON.stringify(DEF));S.set("params",P);renderSettings();status("sst","初期値に戻しました。")};
@@ -407,11 +586,11 @@ function renderSettings(){setTitle("設定");$("refresh").hidden=true;
 /* ================= 画面切り替え ================= */
 let lastTab="home";
 function go(v){view=v;lastTab=v;detailSym=null;for(const b of document.querySelectorAll(".tabs button"))b.setAttribute("aria-current",b.dataset.v===v);scrollTo(0,0);
- ({home:renderHome,find:renderFind,compare:renderCompare,settings:renderSettings})[v]()}
+ ({home:renderHome,find:renderFind,yutai:renderYutai,compare:renderCompare,settings:renderSettings})[v]()}
 for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>{if(view==="detail")history.replaceState(null,"");go(b.dataset.v)};
 $("back").onclick=()=>{history.back()};
 addEventListener("popstate",()=>{if(view==="detail")go(lastTab)});
-$("refresh").onclick=()=>{if(view==="home")loadWatch(true);else if(view==="detail"&&detailSym)openDetail(detailSym,true);else if(view==="compare"){getQuotes(wl).then(renderCompare).catch(()=>{})}};
+$("refresh").onclick=()=>{if(view==="home")loadWatch(true);else if(view==="detail"&&detailSym)openDetail(detailSym,true);else if(view==="yutai")loadYutai(true);else if(view==="compare"){getQuotes(wl).then(renderCompare).catch(()=>{})}};
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&view==="home")loadWatch(false)});
 go("home");
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});

@@ -1,6 +1,6 @@
 // 画面の部品だけを端末に保存し、電波が弱いときも開けるようにする。
 // 株価データは保存しない（アプリ側で管理）。HTMLは毎回ネット優先で最新を取りに行く。
-const CACHE = "kabu-v1";
+const CACHE = "kabu-v2";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
