@@ -67,15 +67,19 @@ function toast(msg, action) {
   b.hidden = !action; if (action) { b.textContent = action.label; b.onclick = () => { t.classList.remove('on'); action.run(); }; }
   t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), action ? 6000 : 2400);
 }
-function confirmBox(msg, ok = 'OK', alertOnly = false) {
+function confirmBox(msg, ok = 'OK', alertOnly = false, danger = false) {
   return new Promise(res => {
-    const box = $('#confirm'); $('#c-msg').textContent = msg; $('#c-ok').textContent = ok; $('#c-no').hidden = alertOnly; box.hidden = false; (alertOnly ? $('#c-ok') : $('#c-no')).focus();
+    const box = $('#confirm'); $('#c-msg').textContent = msg; $('#c-ok').textContent = ok; $('#c-ok').className = danger ? 'danger' : 'primary'; $('#c-no').hidden = alertOnly; box.hidden = false; (alertOnly ? $('#c-ok') : $('#c-no')).focus();
     const done = v => { box.hidden = true; res(v); };
     $('#c-ok').onclick = () => done(true); $('#c-no').onclick = () => done(false);
   });
 }
 
 /* ---------- 部品 ---------- */
+// 金額欄（class="yen"）は打っている最中も 3,480 のように区切って見せる（桁の読み違いを防ぐ）
+const fmtYen1 = el => { const v = parseYen(el.value); if (typeof v === 'number' && !Number.isNaN(v)) { const f = v.toLocaleString('ja-JP'); if (f !== el.value) el.value = f; } };
+const fmtYenInputs = (root = document) => $$('input.yen', root).forEach(fmtYen1);
+document.addEventListener('input', e => { const el = e.target; if (!el.matches || !el.matches('input.yen')) return; if (el.selectionStart !== el.value.length) return; fmtYen1(el); });
 const seg = (name, value, opts) => `<div class="seg" data-seg="${name}" role="group">${opts.map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${v === value}">${esc(l)}</button>`).join('')}</div>`;
 const segVal = (root, name) => $(`[data-seg="${name}"] [aria-pressed=true]`, root)?.dataset.v;
 document.addEventListener('click', e => {
@@ -124,13 +128,14 @@ function envelope(b, s) {
   else if (b === 'savings') {
     msg = u >= t ? `目標を達成（${Math.round(pct * 100)}%）` : `あと ${yen(t - u)} を先取りすると目標どおり`;
     cls = u >= t ? '' : 'pace';
-  } else if (stt.level === 'over') { msg = `目標を ${yen(u - t)} 超えています`; cls = 'over'; }
+  } else if (stt.level === 'over') { msg = `使った額 ${yen(u)}（目標の${Math.round(pct * 100)}%）`; cls = 'over'; }
   else if (stt.level === 'pace') { msg = `使うペースが速め：このままだと月末に約 ${yen(stt.projected)}（目標の${Math.round(stt.projected / t * 100)}%）`; cls = 'pace'; }
-  else msg = `残り ${yen(t - u)}` + (s.elapsed > 0 && s.elapsed < 1 ? `（あと${Math.round((1 - s.elapsed) * C.daysIn(s.ym))}日）` : '');
+  else msg = `使った額 ${yen(u)}` + (s.elapsed > 0 && s.elapsed < 1 ? `・月末まで あと${Math.round((1 - s.elapsed) * C.daysIn(s.ym))}日` : '');
+  const left = b !== 'savings' && t;
   const pace = b !== 'savings' && s.elapsed > 0 && s.elapsed < 1 && t ? `<span class="pace" style="left:${(s.elapsed * 100).toFixed(1)}%" data-l="今日"></span>` : '';
   return `<div class="panel env" style="--c:${B.color}">
     <div class="head"><span><b>${B.name}</b><span class="label">${B.jp}・手取りの${st.settings().ratios[b]}%</span></span><span class="label">目標 <span class="num">${t ? yen(t) : '—'}</span></span></div>
-    <div class="fig"><span class="label">${b === 'savings' ? '先取り済み' : '使った額'}</span><span class="amt">${yen(u)}</span></div>
+    <div class="fig"><span class="label">${b === 'savings' ? '先取り済み' : left ? (u > t ? '目標を超えた額' : 'あと使える額') : '使った額'}</span><span class="amt${left && u > t ? ' neg' : ''}">${left ? yen(Math.abs(t - u)) : yen(u)}</span></div>
     <div class="meter" role="img" aria-label="${B.name} ${Math.round(pct * 100)}%"><i class="${pct > 1 ? 'over' : ''}" style="width:${w.toFixed(1)}%"></i>${pace}</div>
     <div class="msg ${cls}">${esc(msg)}</div>
     ${b === 'savings' && t && u < t && !st.isClosed(s.ym) ? `<button class="wide" style="margin-top:8px" data-act="presave" data-amt="${t - u}">先取り貯蓄を記録する</button>` : ''}
@@ -153,13 +158,15 @@ function renderHome() {
     </div>
     ${syncCard()}
     <div class="panel">
-      <div class="row"><span class="label">手取り（${esc(set.names.a)}＋${esc(set.names.b)}）</span>${!closed ? `<button class="ghost" style="min-height:36px;font-size:14px" data-act="income">＋収入</button>` : ''}</div>
-      <div class="big num">${yen(s.takeHome)}</div>
+      ${s.takeHome ? `<div class="row"><span class="label">今月まだ使える額（手取り − 先取り貯蓄 − 支出）</span>${!closed ? `<button class="ghost" style="min-height:36px;font-size:14px" data-act="income">＋収入</button>` : ''}</div>
+      <div class="big num${s.remaining < 0 ? ' neg' : ''}">${yen(s.remaining)}</div>
+      <div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><span>手取り（${esc(set.names.a)}＋${esc(set.names.b)}）</span><b class="amt" style="font-size:20px">${yen(s.takeHome)}</b></div>`
+      : `<div class="row"><span class="label">手取り（${esc(set.names.a)}＋${esc(set.names.b)}）</span>${!closed ? `<button class="ghost" style="min-height:36px;font-size:14px" data-act="income">＋収入</button>` : ''}</div>
+      <div class="big num">${yen(s.takeHome)}</div>`}
       <div class="sub num">${esc(set.names.a)} ${yen(s.byPerson.a)} ／ ${esc(set.names.b)} ${yen(s.byPerson.b)}${s.allowance ? ` ／ 扶養手当 ${yen(s.allowance)} は手取り外（子どもの口座へ）` : ''}${s.bonus ? ` ／ ボーナス ${yen(s.bonus)} は特別費の財源` : ''}</div>
-      ${s.takeHome ? `<div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><span>今月まだ使える額<br><span class="label">手取り − 先取り貯蓄 − 支出</span></span><b class="amt ${s.remaining < 0 ? 'neg' : ''}" style="font-size:24px">${yen(s.remaining)}</b></div>` : ''}
     </div>
     ${s.uncatCount ? `<div class="banner red">未分類の支出が ${s.uncatCount} 件（${yen(s.uncat)}）あります。分類しないと5:2:3の判定がずれます。<br><button data-act="uncat">分類する</button></div>` : ''}
-    ${envelope('needs', s)}${envelope('wants', s)}${envelope('savings', s)}
+    <div class="envs">${envelope('needs', s)}${envelope('wants', s)}${envelope('savings', s)}</div>
     <div class="panel env" style="--c:var(--special)">
       <div class="head"><span><b>特別費</b><span class="label">${month.slice(0, 4)}年・5:2:3の枠外</span></span><span class="label">年間予算 <span class="num">${sp.budget ? yen(sp.budget) : '未設定'}</span></span></div>
       <div class="fig"><span class="label">今年使った額（今月 ${yen(s.used.special)}）</span><span class="amt">${yen(sp.spent)}</span></div>
@@ -281,7 +288,7 @@ function renderInput() {
     <div class="panel">
       <h2 style="margin-bottom:8px">手入力（金額 → カテゴリで保存）</h2>
       ${tpls.length ? `<div class="chips" aria-label="よく使う店・品目">${tpls.map((t, i) => `<button class="${t.id ? 'pin' : ''}" data-tpl="${i}">${t.id ? '★ ' : ''}${esc(t.label || t.store)}・${esc(t.cat)}${t.amount ? ` ${yen(t.amount)}` : ''}</button>`).join('')}</div>` : ''}
-      <div class="amountbox"><input class="n amtin" id="q-amt" inputmode="numeric" placeholder="¥0" autocomplete="off" aria-label="金額"><input type="date" id="q-date" value="${today()}" aria-label="日付" style="width:9.5em"></div>
+      <div class="amountbox"><input class="n amtin yen" id="q-amt" inputmode="numeric" placeholder="¥0" autocomplete="off" aria-label="金額"><input type="date" id="q-date" value="${today()}" aria-label="日付" style="width:9.5em"></div>
       <input id="q-store" placeholder="店名・メモ（任意）" autocomplete="off" style="margin-top:8px" value="${esc(quick.store)}">
       <p class="err" id="q-err"></p>
       ${tiles('needs')}${tiles('wants')}${tiles('special')}
@@ -296,7 +303,8 @@ function quickSave(amount, cat, store, date) {
   const rec = st.put({ id: uid(), kind: 'expense', date, store, payer: local.payer, total: amount, cat, lines: [], source: 'manual' });
   quick = { cat: '', store: '' };
   renderInput();
-  toast(`${cat} ${yen(amount)} を記録しました`, { label: '取り消す', run: () => { st.del(rec.id); toast('取り消しました'); } });
+  const who = local.payer === 'common' ? '共通の口座' : pname(local.payer);
+  toast(`${cat} ${yen(amount)}（${who}）を記録しました`, { label: '取り消す', run: () => { st.del(rec.id); toast('取り消しました'); } });
 }
 $('#v-input').addEventListener('segchange', () => { local.payer = segVal($('#v-input'), 'payer'); saveLocal(); });
 $('#v-input').addEventListener('click', e => {
@@ -509,7 +517,7 @@ $('#v-settings').addEventListener('click', async e => {
     if (r) toast(`${name} を書き出しました`);
     else { const o = $('#x-out'); o.hidden = false; o.value = text.replace(/^﻿/, ''); o.select(); toast('保存できなかったので、下の欄に表示しました'); }
   }
-  if (a === 'wipe' && await confirmBox('この端末の記録・設定をすべて削除します。相手の端末のデータは消えません。元に戻せません。', 'すべて削除')) {
+  if (a === 'wipe' && await confirmBox('この端末の記録・設定をすべて削除します。相手の端末のデータは消えません。元に戻せません。', 'すべて削除', false, true)) {
     st.recs = {}; st.save(); IDB.clear(); local.conflicts = {}; local.sync = null; resetPeers(); if (local.cloudSync) { local.cloudSync.lastSeq = 0; saveLocal(); }
     st.put({ ...st.settings(), startYm: nowYm(), id: 'settings', kind: 'settings' }, { auto: true }); toast(cloudOn() ? 'この端末の記録を削除しました。クラウドの家計簿はそのままなので、同期すると戻ります' : '削除しました'); renderSettings();
   }
@@ -1538,16 +1546,28 @@ showLock();
 let ed = null;
 const backTo = () => { const h = location.hash.slice(1); route(); if (!TABS.includes(h)) show('home'); };
 function lockedNote(date) { return st.isClosed(C.ymOf(date)) ? `<div class="lock">🔒 ${monthLabel(C.ymOf(date))}は締め済みのため、変更できません。変更するにはホームで締めを解除してください。</div>` : ''; }
+let editDirty = false;
+const editUnsaved = () => !$('#v-edit').hidden && !(ed && ed.locked) && (editDirty || !!(ed && ed.kind === 'expense' && ed.imageBlob && $('#e-edit')));
+async function okToLeave() { return !editUnsaved() || await confirmBox('入力した内容はまだ保存していません。保存せずに閉じますか？', '保存せずに閉じる', false, true); }
 function editShell(title, body) {
+  editDirty = false;
   $('#v-edit').onclick = null;
   $('#v-edit').innerHTML = `<div class="top"><h1>${esc(title)}</h1><button class="ghost" data-act="close">閉じる</button></div>${body}`;
   show('edit');
   if (ed && ed.locked) $$('#v-edit input, #v-edit select, #v-edit textarea, #v-edit [data-seg] button, #v-edit .item button, #v-edit [data-act=additem]').forEach(x => x.disabled = true);
 }
-$('#v-edit').addEventListener('click', e => { if (e.target.closest('[data-act=close]')) { abortAI(); backTo(); } });
+$('#v-edit').addEventListener('click', async e => { if (e.target.closest('[data-act=close]')) { if (!(await okToLeave())) return; editDirty = false; abortAI(); backTo(); } });
+['input', 'change'].forEach(t => $('#v-edit').addEventListener(t, e => { if (e.target.matches('input, select, textarea')) editDirty = true; }));
+$('#v-edit').addEventListener('submit', () => { setTimeout(() => { if ($('#v-edit').hidden) editDirty = false; }, 0); });
+// 編集中に下のタブを押したときも、保存していなければ確かめる
+document.querySelector('nav.tabs').addEventListener('click', async e => { const a = e.target.closest('a'); if (!a || !editUnsaved()) return; e.preventDefault(); if (await okToLeave()) { editDirty = false; abortAI(); if (location.hash === a.getAttribute('href')) route(); else location.hash = a.getAttribute('href'); } }, true);
 async function delRec(id, label) {
-  if (!(await confirmBox(`この${label}を削除します。`, '削除する'))) return;
-  st.del(id); IDB.del(id); toast('削除しました'); backTo();
+  if (!(await confirmBox(`この${label}を削除します。`, '削除する', false, true))) return;
+  const keep = JSON.parse(JSON.stringify(st.get(id) || null));
+  const blob = keep && keep.hasImage ? await IDB.get(id).catch(() => null) : null;
+  st.del(id); IDB.del(id); editDirty = false; backTo();
+  if (!keep) return toast('削除しました');
+  toast('削除しました', { label: '元に戻す', run: async () => { delete keep.deleted; st.put(keep); if (blob) await IDB.put(id, blob); toast('元に戻しました'); rerender(); } });
 }
 function blockClosed(date, errEl) {
   if (st.isClosed(C.ymOf(date))) { errEl.textContent = `${monthLabel(C.ymOf(date))}は締め済みのため保存できません`; return true; }
@@ -1754,13 +1774,13 @@ function openIncome(rec, init = {}) {
   editShell(rec ? '収入の編集' : '収入を記録', `${rec ? lockedNote(rec.date) : ''}<form class="panel" id="ed-form" novalidate>
     ${seg('person', r.person, [['a', pname('a')], ['b', pname('b')], ['common', '共通']])}
     <div class="grid2" style="margin-top:12px"><label class="field"><span class="label">日付</span><input type="date" id="i-date" value="${esc(r.date)}"></label>
-      <label class="field"><span class="label">金額（円）</span><input class="n" id="i-amt" inputmode="numeric" value="${esc(r.amount)}"></label></div>
+      <label class="field"><span class="label">金額（円）</span><input class="n yen" id="i-amt" inputmode="numeric" value="${esc(r.amount)}"></label></div>
     <label class="field"><span class="label">種類</span><select id="i-type">${Object.entries(C.INCOME_TYPES).map(([k, v]) => `<option value="${k}"${k === r.itype ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="field" id="i-spbox" ${r.itype === 'bonus' ? '' : 'hidden'}><span class="label">ボーナスのうち特別費の財源にする額（残りは貯蓄扱い）</span><input class="n" id="i-sp" inputmode="numeric" value="${esc(r.toSpecial ?? '')}" placeholder="空欄なら全額"></label>
     <label class="field"><span class="label">メモ</span><input id="i-memo" value="${esc(r.memo)}"></label>
     <p class="sub">手取りに入るのは「給与（手取り）」と「その他の収入」です。扶養手当とボーナスは月の手取りに含めません。</p>
     <p class="err" id="ed-err"></p>
-    ${ed.locked ? '' : `<div class="actions"><button class="primary" type="submit">保存</button>${rec ? '<button type="button" class="danger" data-act="del">削除</button>' : ''}</div>`}</form>`);
+    ${ed.locked ? '' : `<div class="actions savebar"><button type="button" data-act="close">閉じる</button><button class="primary" type="submit">保存</button></div>${rec ? '<div class="actions delrow"><button type="button" class="danger" data-act="del">この記録を削除</button></div>' : ''}`}</form>`);
   $('#i-type').onchange = () => { $('#i-spbox').hidden = $('#i-type').value !== 'bonus'; };
   $('#ed-form').onsubmit = ev => {
     ev.preventDefault();
@@ -1783,12 +1803,12 @@ function openSaving(rec, init = {}) {
   editShell(rec ? '先取り貯蓄の編集' : '先取り貯蓄を記録', `${rec ? lockedNote(rec.date) : ''}<form class="panel" id="ed-form" novalidate>
     <p class="sub" style="margin-top:0">月の初めに、貯蓄口座へ移す額を先に記録します。残りで生活する考え方です。</p>
     <div class="grid2"><label class="field"><span class="label">日付</span><input type="date" id="v-date" value="${esc(r.date)}"></label>
-      <label class="field"><span class="label">金額（円）</span><input class="n" id="v-amt" inputmode="numeric" value="${esc(r.amount)}"></label></div>
+      <label class="field"><span class="label">金額（円）</span><input class="n yen" id="v-amt" inputmode="numeric" value="${esc(r.amount)}"></label></div>
     <label class="field"><span class="label">口座・積立先</span><input id="v-acc" value="${esc(r.account)}" placeholder="例：定期預金、NISA"></label>
     ${seg('payer', r.payer || 'common', payerOpts())}
     <label class="field" style="margin-top:12px"><span class="label">メモ</span><input id="v-memo" value="${esc(r.memo || '')}"></label>
     <p class="err" id="ed-err"></p>
-    ${ed.locked ? '' : `<div class="actions"><button class="primary" type="submit">保存</button>${rec ? '<button type="button" class="danger" data-act="del">削除</button>' : ''}</div>`}</form>`);
+    ${ed.locked ? '' : `<div class="actions savebar"><button type="button" data-act="close">閉じる</button><button class="primary" type="submit">保存</button></div>${rec ? '<div class="actions delrow"><button type="button" class="danger" data-act="del">この記録を削除</button></div>' : ''}`}</form>`);
   $('#ed-form').onsubmit = ev => {
     ev.preventDefault();
     const amount = parseYen($('#v-amt').value), date = $('#v-date').value, err = $('#ed-err');
@@ -1807,12 +1827,12 @@ function openFurusato(rec, init = {}) {
   ed = { kind: 'furusato', id: rec?.id, locked: rec && st.isClosed(C.ymOf(rec.date)) };
   editShell(rec ? 'ふるさと納税の編集' : 'ふるさと納税を記録', `${rec ? lockedNote(rec.date) : ''}<form class="panel" id="ed-form" novalidate>
     <div class="grid2"><label class="field"><span class="label">寄付した日</span><input type="date" id="z-date" value="${esc(r.date)}"></label>
-      <label class="field"><span class="label">寄付額（円）</span><input class="n" id="z-amt" inputmode="numeric" value="${esc(r.amount)}"></label></div>
+      <label class="field"><span class="label">寄付額（円）</span><input class="n yen" id="z-amt" inputmode="numeric" value="${esc(r.amount)}"></label></div>
     <label class="field"><span class="label">自治体</span><input id="z-city" value="${esc(r.city)}" placeholder="例：〇〇県△△市"></label>
     <label class="check"><input type="checkbox" id="z-one" ${r.onestop ? 'checked' : ''}> ワンストップ特例を申請する（した）</label>
     <label class="field"><span class="label">返礼品・メモ</span><input id="z-memo" value="${esc(r.memo || '')}"></label>
     <p class="sub">特別費として集計します。</p><p class="err" id="ed-err"></p>
-    ${ed.locked ? '' : `<div class="actions"><button class="primary" type="submit">保存</button>${rec ? '<button type="button" class="danger" data-act="del">削除</button>' : ''}</div>`}</form>`);
+    ${ed.locked ? '' : `<div class="actions savebar"><button type="button" data-act="close">閉じる</button><button class="primary" type="submit">保存</button></div>${rec ? '<div class="actions delrow"><button type="button" class="danger" data-act="del">この記録を削除</button></div>' : ''}`}</form>`);
   $('#ed-form').onsubmit = ev => {
     ev.preventDefault();
     const amount = parseYen($('#z-amt').value), date = $('#z-date').value, err = $('#ed-err');
@@ -1832,7 +1852,7 @@ function openFixed(rec) {
   ed = { kind: 'fixed', id: rec?.id, locked: false };
   editShell(rec ? '固定費の編集' : '固定費を追加', `<form class="panel" id="ed-form" novalidate>
     <label class="field"><span class="label">名前</span><input id="x-name" value="${esc(r.name)}" placeholder="例：家賃、生命保険、お小遣い（ひで）"></label>
-    <div class="grid2"><label class="field"><span class="label">金額（円）</span><input class="n" id="x-amt" inputmode="numeric" value="${esc(r.amount)}"></label>
+    <div class="grid2"><label class="field"><span class="label">金額（円）</span><input class="n yen" id="x-amt" inputmode="numeric" value="${esc(r.amount)}"></label>
       <label class="field"><span class="label">計上する日</span><input class="n" id="x-day" inputmode="numeric" value="${esc(r.day)}"></label></div>
     <label class="field"><span class="label">カテゴリ</span><select id="x-cat">${catOptions(r.cat, { saving: true, uncat: false })}</select></label>
     <label class="field"><span class="label">頻度</span><select id="x-freq">${Object.entries(FREQ).map(([k, v]) => `<option value="${k}"${k === r.freq ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1840,7 +1860,7 @@ function openFixed(rec) {
     <label class="check" style="margin-top:8px"><input type="checkbox" id="x-act" ${r.active ? 'checked' : ''}> 自動で計上する</label>
     <p class="sub">水道のように2か月に1回の請求は「隔月」を選びます。カテゴリを「先取り貯蓄」にすると、毎月の先取り貯蓄として計上します。</p>
     <p class="err" id="ed-err"></p>
-    <div class="actions"><button class="primary" type="submit">保存</button>${rec ? '<button type="button" class="danger" data-act="del">削除</button>' : ''}</div></form>`);
+    <div class="actions savebar"><button type="button" data-act="close">閉じる</button><button class="primary" type="submit">保存</button></div>${rec ? '<div class="actions delrow"><button type="button" class="danger" data-act="del">この記録を削除</button></div>' : ''}</form>`);
   $('#ed-form').onsubmit = ev => {
     ev.preventDefault();
     const amount = parseYen($('#x-amt').value), day = parseInt($('#x-day').value, 10), err = $('#ed-err');
@@ -1870,7 +1890,7 @@ function openExpense(rec, init = {}) {
         <div class="panel">
           <div class="grid2">
             <label class="field"><span class="label">日付</span><input type="date" id="e-date" value="${esc(r.date)}"><span class="fhint" id="h-date"></span></label>
-            <label class="field"><span class="label">支払合計額（円）</span><input class="n" id="e-total" inputmode="numeric" value="${esc(r.total)}"><span class="fhint" id="h-total"></span></label>
+            <label class="field"><span class="label">支払合計額（円）</span><input class="n yen" id="e-total" inputmode="numeric" value="${esc(r.total)}"><span class="fhint" id="h-total"></span></label>
           </div>
           <label class="field"><span class="label">店名</span><input id="e-store" value="${esc(r.store)}"><span class="fhint" id="h-store"></span></label>
           <span class="label">支払い元（個人の口座で払ったら本人。月末に清算できます）</span>${seg('payer', r.payer || local.payer, payerOpts())}
@@ -1892,7 +1912,7 @@ function openExpense(rec, init = {}) {
           <details id="e-rawbox" hidden><summary>読み取ったテキストを見る</summary><pre id="e-raw"></pre></details>
         </div>
         <p class="err" id="ed-err" role="alert"></p>
-        ${ed.locked ? '' : `<div class="actions"><button class="primary" type="submit">保存</button>${rec ? '<button type="button" class="danger" data-act="del">削除</button>' : ''}</div>`}
+        ${ed.locked ? '' : `<div class="actions savebar"><button type="button" data-act="close">閉じる</button><button class="primary" type="submit">保存</button></div>${rec ? '<div class="actions delrow"><button type="button" class="danger" data-act="del">この記録を削除</button></div>' : ''}`}
         ${rec ? `<div class="actions"><button type="button" data-act="tpl">テンプレートに登録</button></div>` : ''}
         <p class="note">集計には支払合計額を使います。品目の合計との差額（税・値引き・読み漏れ）は、品目のカテゴリの金額の比率で割り振ります。差額があっても保存できます。</p>
       </form>
@@ -1906,7 +1926,7 @@ function itemRow(it, i) {
   return `<div class="item${it.flag ? ' chk' : ''}" data-i="${i}">
     <input class="nm" data-k="name" value="${esc(it.name)}" placeholder="品名" aria-label="品名${i + 1}">
     <input class="qt n" data-k="qty" value="${esc(it.qty ?? '')}" inputmode="numeric" placeholder="数量" aria-label="数量${i + 1}">
-    <input class="am n${neg ? ' neg' : ''}" data-k="amount" value="${esc(it.amount ?? '')}" inputmode="numeric" placeholder="金額" aria-label="金額${i + 1}">
+    <input class="am n yen${neg ? ' neg' : ''}" data-k="amount" value="${esc(it.amount ?? '')}" inputmode="numeric" placeholder="金額" aria-label="金額${i + 1}">
     <select class="ct" data-k="cat" aria-label="カテゴリ${i + 1}">${catOptions(it.cat)}</select>
     <button type="button" class="sign" data-act="sign" aria-label="プラスとマイナスを切り替え">±</button>
     <button type="button" class="del" data-act="delitem" aria-label="この行を削除">×</button>
@@ -1925,6 +1945,7 @@ function renderItems() {
   const n = ed.items.filter(x => x.flag).length;
   $('#e-chk').hidden = !n; $('#e-chk').textContent = n ? `色の付いた ${n} 行は、読み取りに自信がないかカテゴリが未選択です。画像と見比べて確認してください（直すと色が消えます）。` : '';
   if (ed.locked) $$('#e-items input, #e-items select, #e-items button').forEach(x => x.disabled = true);
+  fmtYenInputs($('#v-edit'));
   updateCompare();
 }
 function updateCompare() {

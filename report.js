@@ -156,12 +156,12 @@ function buildXlsx(st, year, ym, today) {
 
 /* ======================= PDF（キャンバスに描いてJPEGで埋め込む） ======================= */
 const PW = 1240, PH = 1754, MG = 80;
-const COL = { ink: '#141210', sub: '#5f5a54', line: '#d2cdc6', soft: '#f4f2ee', bg: '#ffffff', needs: '#2b2723', wants: '#c8371e', savings: '#1f5f4a', special: '#a8741a', good: '#1f5f4a', warn: '#c8371e', info: '#5f5a54' };
+const COL = { ink: '#141210', sub: '#5f5a54', line: '#d2cdc6', soft: '#f4f2ee', bg: '#ffffff', needs: '#2b2723', wants: '#2f5a8f', savings: '#1f5f4a', special: '#a8741a', good: '#1f5f4a', warn: '#c8371e', info: '#5f5a54' };
 const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans CJK JP","Noto Sans JP","BIZ UDPGothic","Yu Gothic",sans-serif';
 function newPage(title, sub, pageNo) {
   const c = document.createElement('canvas'); c.width = PW; c.height = PH;
   const g = c.getContext('2d'); g.fillStyle = COL.bg; g.fillRect(0, 0, PW, PH);
-  g.fillStyle = COL.wants; g.fillRect(MG, 60, 120, 30);
+  g.fillStyle = COL.warn; g.fillRect(MG, 60, 120, 30);
   txt(g, '夫婦の家計簿', MG + 60, 75, 18, '#fff', 'center', 700);
   txt(g, title, MG, 140, 44, COL.ink, 'left', 800);
   txt(g, sub, MG, 185, 20, COL.sub);
