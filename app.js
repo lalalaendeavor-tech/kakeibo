@@ -394,6 +394,48 @@ $('#v-input').addEventListener('click', e => {
 $('#v-input').addEventListener('change', e => { if (e.target.type === 'file') { const f = e.target.files[0]; e.target.value = ''; if (f) startReceipt(f); } });
 
 /* ======================= 年間 ======================= */
+/* ---------- 年間の図 ---------- */
+// 年間の5:2:3：手取りを100%とした帯。目標の区切り（50%・70%）に線を引く
+function yearSplit(y, set) {
+  if (!y.takeHome) return '';
+  const r = set.ratios, B = C.BUCKETS, u = { needs: 0, wants: 0, uncat: 0 };
+  y.months.forEach(m => { u.needs += m.used.needs; u.wants += m.used.wants; u.uncat += m.uncat; });
+  const parts = [['NEEDS', u.needs, B.needs.color], ['WANTS', u.wants, B.wants.color], ['未分類', u.uncat, 'var(--uncat)'], ['先取り貯蓄', y.saved, B.savings.color]].filter(x => x[1] > 0);
+  const out = parts.reduce((a, x) => a + x[1], 0), base = Math.max(y.takeHome, out), pc = v => v / base * 100;
+  const rest = y.takeHome - out;
+  return `<div class="ysplit"><span class="label">手取りの年計に対する使い道（線は目標の区切り：NEEDS ${r.needs}%／WANTS ${r.wants}%／SAVINGS ${r.savings}%）</span>
+    <div class="ys-bar">${parts.map(([n, v, c]) => `<i style="width:${pc(v).toFixed(2)}%;background:${c}" title="${n}"></i>`).join('')}
+      <b class="ys-t" style="left:${(r.needs * y.takeHome / base).toFixed(2)}%"></b><b class="ys-t" style="left:${((r.needs + r.wants) * y.takeHome / base).toFixed(2)}%"></b></div>
+    <ul class="lg lg-row">${parts.map(([n, v, c]) => `<li><i style="background:${c}"></i><span class="lg-n">${n}</span><span class="lg-v num">${Math.round(v / y.takeHome * 100)}%</span></li>`).join('')}${rest > 0 ? `<li><i class="dn-empty" style="background:var(--soft)"></i><span class="lg-n">まだ使っていない</span><span class="lg-v num">${Math.round(rest / y.takeHome * 100)}%</span></li>` : ''}</ul></div>`;
+}
+// 月ごとの収支：1か月1行の横棒（支出＋貯蓄の内訳）と手取りの位置の線、右に残った額
+function yearFlow(y) {
+  const B = C.BUCKETS, ms = y.months.filter(m => m.takeHome || m.spend || m.saved);
+  if (!ms.length) return '';
+  const max = Math.max(1, ...ms.map(m => Math.max(m.takeHome, m.spend + m.saved)));
+  const pc = v => (v / max * 100).toFixed(2);
+  return `<div class="panel"><h2>月ごとの収支</h2>
+    <p class="sub" style="margin:2px 0 8px">棒は出たお金（支出＋先取り貯蓄）、縦の線は手取り。右は手元に残った額です。</p>
+    <div class="flow">${ms.map(m => { const rest = m.takeHome - m.spend - m.saved; return `<div class="fl-row"><span class="fl-m num">${+m.ym.slice(5)}月</span>
+      <span class="fl-bar">${[[m.used.needs, B.needs.color], [m.used.wants, B.wants.color], [m.uncat, 'var(--uncat)'], [m.saved, B.savings.color]].filter(x => x[0] > 0).map(([v, c]) => `<i style="width:${pc(v)}%;background:${c}"></i>`).join('')}
+        ${m.takeHome ? `<b class="fl-inc" style="left:${pc(m.takeHome)}%"></b>` : ''}</span>
+      <span class="fl-v amt ${m.takeHome && rest < 0 ? 'neg' : ''}">${m.takeHome ? yen(rest) : '手取りなし'}</span></div>`; }).join('')}</div>
+    <ul class="lg lg-row" style="margin-top:8px"><li><i style="background:${B.needs.color}"></i><span class="lg-n">NEEDS</span></li><li><i style="background:${B.wants.color}"></i><span class="lg-n">WANTS</span></li><li><i style="background:var(--uncat)"></i><span class="lg-n">未分類</span></li><li><i style="background:${B.savings.color}"></i><span class="lg-n">先取り貯蓄</span></li><li><i class="lg-line"></i><span class="lg-n">手取り</span></li></ul></div>`;
+}
+// カテゴリ別の年間合計：多い順の横棒（上位10と、その他）
+function yearCats(y) {
+  const B = C.BUCKETS;
+  const all = Object.entries(y.catTotals).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  if (!all.length) return '';
+  const tot = all.reduce((a, x) => a + x[1], 0);
+  let rows = all.slice(0, 10);
+  if (all.length > 11) rows.push([`その他（${all.length - 10}項目）`, all.slice(10).reduce((a, x) => a + x[1], 0), true]); else rows = all;
+  const max = rows.reduce((a, x) => Math.max(a, x[1]), 1);
+  const col = (c, other) => { if (other) return 'var(--line)'; const b = c === 'ふるさと納税' ? 'special' : c === C.UNCAT ? null : C.bucketOf(c); return b ? B[b].color : 'var(--uncat)'; };
+  return `<div class="panel"><h2>カテゴリ別の年間合計</h2>
+    <p class="sub" style="margin:2px 0 8px">多い順。％は年間の支出合計（特別費を含む）${yen(tot)}に対する割合です。</p>
+    <div class="rank">${rows.map(([c, v, other]) => `<div class="rk-row"><span class="rk-n">${esc(c)}</span><span class="rk-bar"><i style="width:${(v / max * 100).toFixed(1)}%;background:${col(c, other)}"></i></span><span class="rk-v"><b class="amt">${yen(v)}</b><small class="num">${Math.round(v / tot * 100)}%</small></span></div>`).join('')}</div></div>`;
+}
 function renderYear() {
   const y = C.yearStats(st, year, today()), set = st.settings();
   const mini = b => {
@@ -419,9 +461,11 @@ function renderYear() {
   const cities = new Set(y.furusato.map(r => r.city)).size;
   $('#v-year').innerHTML = `<div class="top"><h1>年間の推移</h1>${monthNav(year + '年', 'year')}</div>
     <div class="panel"><div class="grid2"><div><span class="label">手取りの年計</span><div class="amt" style="font-size:22px;font-weight:700">${yen(y.takeHome)}</div></div>
-      <div><span class="label">貯蓄率（目標 ${set.ratios.savings}%）</span><div class="amt ${y.takeHome && y.savingRate * 100 < set.ratios.savings ? 'neg' : ''}" style="font-size:22px;font-weight:700">${y.takeHome ? (y.savingRate * 100).toFixed(1) + '%' : '—'}</div></div></div></div>
+      <div><span class="label">貯蓄率（目標 ${set.ratios.savings}%）</span><div class="amt ${y.takeHome && y.savingRate * 100 < set.ratios.savings ? 'neg' : ''}" style="font-size:22px;font-weight:700">${y.takeHome ? (y.savingRate * 100).toFixed(1) + '%' : '—'}</div></div></div>${yearSplit(y, set)}</div>
     ${(() => { const miss = y.months.filter(m => !m.takeHome && m.spend > 0).map(m => +m.ym.slice(5)); return miss.length ? `<p class="note warn">手取り（給与）が未入力の月があります（${miss.map(n => n + '月').join('・')}）。割合のグラフは手取りをもとに計算するので、収入を記録すると表示されます。</p>` : ''; })()}
+    ${yearFlow(y)}
     ${mini('needs')}${mini('wants')}${mini('savings')}
+    ${yearCats(y)}
     ${reportPanel(year, year === nowYm().slice(0, 4) ? nowYm() : year + '-12')}
     <div class="panel"><h2>医療費控除の目安</h2>
       <div class="row" style="margin-top:6px"><span>${year}年の医療費</span><b class="amt" style="font-size:22px">${yen(med)}</b></div>
@@ -431,6 +475,7 @@ function renderYear() {
     <div class="panel"><h2>ふるさと納税</h2>
       <div class="row" style="margin-top:6px"><span>${year}年の寄付 ${y.furusato.length}件・${cities}自治体</span><b class="amt" style="font-size:22px">${yen(y.furusatoTotal)}</b></div>
       ${y.furusato.length ? `<div class="listwrap" style="margin-top:8px">${y.furusato.map(txRow).join('')}</div>` : ''}
+      <div class="dots" role="img" aria-label="寄付先 ${cities}自治体（ワンストップ特例は5自治体まで）">${Array.from({ length: Math.max(5, cities) }, (_, i) => `<i class="${i < cities ? (cities > 5 ? 'on over' : 'on') : ''}"></i>`).join('')}<span class="sub">寄付先 ${cities}／5自治体（ワンストップ特例の上限）</span></div>
       <p class="sub">ワンストップ特例の申請：${onestop}件。${cities > 5 ? '寄付先が6自治体以上なので、ワンストップ特例は使えず確定申告が必要です。' : 'ワンストップ特例は寄付先5自治体以内が条件です。'}</p>
       <button data-act="furusato" class="wide">＋ ふるさと納税を記録</button></div>
     <div class="panel"><h2>特別費</h2><p class="num">年間予算 ${y.special.budget ? yen(y.special.budget) : '未設定'} ／ 使った額 ${yen(y.special.spent)} ／ ボーナスからの財源 ${yen(y.special.bonus)}</p></div>

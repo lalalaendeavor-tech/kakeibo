@@ -240,6 +240,27 @@ button.wcol{min-height:0;display:flex;flex-direction:column;align-items:center;g
 .lg i{width:12px;height:12px;border-radius:3px;display:block}.lg i.dn-empty{outline:1px solid var(--line);outline-offset:-1px}
 .lg-n{line-height:1.25;overflow-wrap:anywhere}.lg-n small{display:block;font-size:11px;color:var(--sub)}
 .lg-v{text-align:right;line-height:1.2;white-space:nowrap}.lg-v small{display:block;font-size:12px;color:var(--sub)}
+/* 年間の図 */
+.ysplit{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.ys-bar{position:relative;display:flex;height:22px;background:var(--soft);border-radius:6px;overflow:visible;margin:6px 0 8px}
+.ys-bar i{display:block;height:100%}.ys-bar i:first-child{border-radius:6px 0 0 6px}.ys-bar i+i{box-shadow:inset 2px 0 0 var(--panel)}
+.ys-t{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--ink)}
+.lg-row{display:flex;flex-wrap:wrap;gap:4px 14px}.lg-row li{display:flex;gap:5px;align-items:center}.lg-row .lg-v{color:var(--sub)}
+.lg i.lg-line{width:2px;height:14px;background:var(--ink);border-radius:0}
+.flow{display:grid;gap:6px}
+.fl-row{display:grid;grid-template-columns:2.6em minmax(0,1fr) 6.4em;gap:8px;align-items:center;font-size:14px}
+.fl-bar{position:relative;display:flex;height:16px;background:var(--soft);border-radius:4px}
+.fl-bar i{display:block;height:100%}.fl-bar i+i{box-shadow:inset 1px 0 0 var(--panel)}
+.fl-inc{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px solid var(--ink)}
+.fl-v{text-align:right;font-size:14px}.fl-v.neg{color:var(--acc);font-weight:700}
+.rank{display:grid;gap:6px}
+.rk-row{display:grid;grid-template-columns:5.6em minmax(0,1fr) 6.6em;gap:8px;align-items:center;font-size:14px}
+.rk-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rk-bar{height:14px;background:var(--soft);border-radius:4px;overflow:hidden}.rk-bar i{display:block;height:100%}
+.rk-v{text-align:right;line-height:1.15;white-space:nowrap}.rk-v small{display:block;font-size:12px;color:var(--sub)}
+.dots{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--special)}.dots i.on{background:var(--special)}.dots i.over{background:var(--acc);border-color:var(--acc)}
+.dots .sub{margin-left:4px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
