@@ -415,7 +415,7 @@ const YUTAI=[
  ["9251","AB&Company",[10],100,8000,"買物","オンラインストアの割引",""],
  ["6630","ヤーマン",[12],100,5000,"買物","30%割引クーポン（最大5,000円引き。上限額で計算）",""],
  ["3088","マツキヨココカラ&カンパニー",[3,9],100,4000,"ポイント","ポイント 2,000×年2回（寄付も選べる）","持ち株が多いほど増える"],
- ["9432","NTT",[3],100,1500,"ポイント","dポイント 1,500","2年以上の継続保有が条件"],
+ ["9432","NTT",[3],100,null,"ポイント","長く持った節目にdポイント（2年以上で1,500）。毎年ではない","2年以上の継続保有が条件"],
  ["9434","ソフトバンク",[3,9],100,null,"ポイント","PayPayマネーライト","継続保有などの条件あり"],
  ["2501","サッポロHD",[12],100,1000,"ポイント","電子ポイント 1,000（1ポイント＝1円）","2027年から1年以上の継続保有が条件"],
  ["7590","タカショー",[1,7],500,3000,"ポイント","ガーデン用品のポイント 3,000",""],
@@ -491,7 +491,7 @@ function drawYutai(){const out=$("yout");if(!out)return;const f=yuState,rows=yuR
  for(const b of out.querySelectorAll("[data-star]"))b.onclick=()=>{const t=b.dataset.star;if(wl.includes(t))wl=wl.filter(x=>x!==t);else wl.push(t);S.set("wl",wl);saveDb();drawYutai()};
  if($("yj"))$("yj").onclick=judgeYutai;bindOpen(out)}
 async function judgeYutai(){if(yuJudging)return;yuJudging=true;const need=yuRows().filter(y=>!y.r).map(y=>y.tk);drawYutai();
- let i=0,done=0;const worker=async()=>{while(i<need.length){const t=need[i++];try{await getStock(t,false)}catch(e){}done++;if(view==="yutai")status("yst",`判定中（${done}/${need.length}）…`,false,true)}};
+ let i=0,done=0;const worker=async()=>{while(i<need.length){const t=need[i++];try{await getStock(t,false)}catch(e){}done++;if(view==="yutai"){status("yst",`判定中（${done}/${need.length}）…`,false,true);if(done%6===0)drawYutai()}}};
  await Promise.all([worker(),worker(),worker()]);yuJudging=false;if(view==="yutai"){status("yst","");drawYutai()}}
 function yuDetail(r){const y=yuOf(r.tk);if(!y)return"";const c=yuCalc(y,r.price,r.dps);
  return`<h2>株主優待</h2><div class="card yu"><p style="margin:0"><span class="tag">${esc(y.k)}</span>${esc(y.p)}</p>${y.lt?`<p class="hint" style="margin:4px 0 0">${y.needLong?"⏳ ":"＋ "}${esc(y.lt)}</p>`:""}
@@ -506,12 +506,12 @@ const NEU="#8b8b95";
 function div3(t,neg,pos){t=Math.max(-1,Math.min(1,t));return t>=0?mix(NEU,pos,t):mix(NEU,neg,-t)}
 function seq3(t){t=Math.max(0,Math.min(1,t));return t<.5?mix("#c0392b","#d9a400",t*2):mix("#d9a400","#1e9e55",(t-.5)*2)}
 function hmInfo(r){const k=hmColor;
- if(k==="chg"){const v=r.pq.change_pct;return ok(v)?[div3(v/3,"#1f6fd1","#d7263d"),pc(v,2,true)]:[NEU,"–"]}
+ if(k==="chg"){const v=r.pq.change_pct;return ok(v)?[div3(v/2,"#1f6fd1","#d7263d"),pc(v,2,true)]:[NEU,"–"]}
  if(k==="total")return[seq3((r.total-40)/45),r.total+"点"];
  if(k==="up")return ok(r.dMed)?[div3(r.dMed/40,"#c0392b","#1e9e55"),pc(r.dMed,0,true)]:[NEU,"–"];
  const s=r.scores[+k];return[seq3((s-4)/16),s+"点"]}
 function hmLegend(){const k=hmColor;
- if(k==="chg")return[`linear-gradient(90deg,#1f6fd1,${NEU},#d7263d)`,"−3%以下","0%","＋3%以上"];
+ if(k==="chg")return[`linear-gradient(90deg,#1f6fd1,${NEU},#d7263d)`,"−2%以下","0%","＋2%以上"];
  if(k==="up")return[`linear-gradient(90deg,#c0392b,${NEU},#1e9e55)`,"割高 −40%","株価＝理論株価","割安 ＋40%"];
  return[`linear-gradient(90deg,#c0392b,#d9a400,#1e9e55)`,k==="total"?"40点以下":"4点","",k==="total"?"85点以上":"20点"]}
 function squarify(items,x,y,w,h){const out=[];let rest=items.slice();
