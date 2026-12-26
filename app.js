@@ -2160,7 +2160,7 @@ async function thumbBlob(img) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return canvasBlob(c, 0.72);
 }
 // AIに送る画像：紙の部分だけ切り抜き、縦長なら重なりを持たせて上下に分割（送信時に約1.2MPへ縮小されるため）
-async function receiptImages(img, maxCount, maxEdge = 2200, perPart = 1.7) {
+async function receiptImages(img, maxCount, maxEdge = 2200, perPart = 1.7, quality = 0.9) {
   const p = window.KOCR.findPaper(img);
   const r = p ? { x: p.x, y: p.y, w: p.w, h: p.h } : { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
   const ratio = r.h / r.w, parts = Math.max(1, Math.min(maxCount || 1, 3, Math.ceil(ratio / perPart)));
@@ -2170,7 +2170,7 @@ async function receiptImages(img, maxCount, maxEdge = 2200, perPart = 1.7) {
     const sc = Math.min(1, maxEdge / Math.max(r.w, y1 - y0));
     const c = document.createElement('canvas'); c.width = Math.round(r.w * sc); c.height = Math.round((y1 - y0) * sc);
     c.getContext('2d').drawImage(img, r.x, y0, r.w, y1 - y0, 0, 0, c.width, c.height);
-    out.push(await canvasBlob(c, 0.9));
+    out.push(await canvasBlob(c, quality));
   }
   return out;
 }
@@ -2291,8 +2291,16 @@ async function callAI(pv, images, text, maxTokens, signal, modelOverride) {
     const parts = [];
     for (const b of images) parts.push({ inline_data: { mime_type: 'image/jpeg', data: await blobB64(b) } });
     parts.push({ text });
-    const { r, j } = await postGemini(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, key,
-      { contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: images.length ? Math.max(maxTokens, 16000) : maxTokens, ...(images.length ? { responseMimeType: 'application/json' } : {}) } }, signal);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const gen = { maxOutputTokens: images.length ? Math.max(maxTokens, 16000) : maxTokens, ...(images.length ? { responseMimeType: 'application/json' } : {}) };
+    // 速さのため、レシートの読み取りでは考える深さを「low」にする（読み取りは文字を書き写す作業なので精度への影響は小さい）
+    if (images.length) gen.thinkingConfig = { thinkingLevel: 'low' };
+    let { r, j } = await postGemini(url, key, { contents: [{ role: 'user', parts }], generationConfig: gen }, signal);
+    // 考える深さの指定に対応していないモデルでは、指定を外して送り直す
+    if (!r.ok && r.status === 400 && gen.thinkingConfig && /thinking/i.test(String(j?.error?.message || ''))) {
+      delete gen.thinkingConfig;
+      ({ r, j } = await postGemini(url, key, { contents: [{ role: 'user', parts }], generationConfig: gen }, signal));
+    }
     if (!r.ok) {
       const st = String(j?.error?.status || ''), msg = String(j?.error?.message || '');
       throw { code: r.status === 400 && /API_KEY|api key/i.test(msg + st) || r.status === 401 || r.status === 403 ? 'bad_key' : r.status === 429 ? 'rate_limited' : r.status >= 500 ? 'busy' : /billing|quota/i.test(msg) ? 'no_credit' : 'api_error', message: `${r.status} ${msg}`.trim() };
@@ -2328,7 +2336,7 @@ function parseJSONText(t) {
 }
 async function readViaAPI(img) {
   const pv = provider();
-  const imgs = await receiptImages(img, 3, 2576, 3);
+  const imgs = await receiptImages(img, 3, pv === 'gemini' ? 2048 : 2576, 3, 0.85);
   aiCtl = new AbortController();
   const timer = setTimeout(() => aiCtl?.abort(), 180000);
   const label = PROVIDERS[pv].name.replace(/（.*/, '');
@@ -2341,7 +2349,7 @@ async function readViaAPI(img) {
   let lastErr = null;
   try {
     for (let i = 0; i < models.length; i++) {
-      const waits = i === 0 ? [3000, 8000] : [4000];   // 最初のモデルは2回、別のモデルは1回、間を空けて読み直す
+      const waits = i === 0 ? [2000] : [2500];   // 混み合ったら少し待って1回だけ読み直し、駄目なら早めに別のモデルへ
       for (let t = 0; t <= waits.length; t++) {
         if (ctl.signal.aborted) throw { code: 'cancelled' };
         try {
