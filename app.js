@@ -2109,7 +2109,7 @@ function bindExpense() {
     if (a === 'del') delRec(ed.id, '支出');
     if (a === 'tpl') {
       const r = st.get(ed.id); const cat = r.cat && r.cat !== C.UNCAT ? r.cat : [...C.alloc(r)].sort((x, y) => y[1] - x[1])[0][0];
-      const withAmt = await confirmBox(`「${r.store || cat}・${cat}」をテンプレートに登録します。金額 ${yen(r.total)} も固定しますか？（固定すると1タップで記録できます）`, '金額も固定');
+      const withAmt = await confirmBox(`「${r.store || cat}・${cat}」をテンプレートに登録します。金額 ${yen(r.total)} も固定しますか？（固定すると1タップで記録できます）`, '金額も固定する', false, false, '金額は固定しない');
       st.put({ id: uid(), kind: 'tpl', store: r.store || '', label: r.store || cat, cat, amount: withAmt ? r.total : 0, payer: r.payer, order: Date.now() });
       toast('テンプレートに登録しました');
     }
