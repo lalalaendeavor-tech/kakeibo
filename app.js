@@ -170,7 +170,7 @@ function monthCharts(s, embedded = false) {
   const segName = k => k === 'uncat' ? '未分類' : k === 'savings' ? '先取り貯蓄' : B[k].name;
   const over = out - inc;
   const bars = `<div class="cmp">
-    <div class="cmp-row"><span class="cmp-l">収入<small>手取り</small></span><span class="cmp-bar"><i style="width:${w(inc)}%;background:var(--inc)"></i></span><b class="amt">${yen(inc)}</b></div>
+    <div class="cmp-row"><span class="cmp-l">収入<small>手取り${embedded ? '（2人）' : ''}</small></span><span class="cmp-bar"><i style="width:${w(inc)}%;background:var(--inc)"></i></span><b class="amt">${yen(inc)}</b></div>
     <div class="cmp-row"><span class="cmp-l">出たお金<small>支出＋貯蓄</small></span><span class="cmp-bar">${segs.map(([k, v]) => `<i style="width:${w(v)}%;background:${segColor(k)}" title="${segName(k)}"></i>`).join('')}</span><b class="amt">${yen(out)}</b></div>
     ${embedded ? '' : `<p class="cmp-res ${over > 0 ? 'neg' : ''}">${inc ? (over > 0 ? `手取りを <b class="amt">${yen(over)}</b> 超えています` : `手元に残る額 <b class="amt">${yen(-over)}</b>`) : '手取りがまだ記録されていません'}</p>`}
     ${special ? `<p class="sub">特別費 ${yen(special)} は5:2:3の枠外（年間予算から）なので、ここには入れていません</p>` : ''}</div>`;
@@ -216,11 +216,11 @@ function renderHome() {
     <div class="panel summary">
       ${s.takeHome ? `<div class="row"><span class="label">今月まだ使える額（手取り − 先取り貯蓄 − 支出）</span>${!closed ? `<button class="ghost" style="min-height:36px;font-size:14px" data-act="income">＋収入</button>` : ''}</div>
       <div class="big num${s.remaining < 0 ? ' neg' : ''}">${yen(s.remaining)}</div>
-      <div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><span>手取り（${esc(set.names.a)}＋${esc(set.names.b)}）</span><b class="amt" style="font-size:20px">${yen(s.takeHome)}</b></div>`
+`
       : `<div class="row"><span class="label">手取り（${esc(set.names.a)}＋${esc(set.names.b)}）</span>${!closed ? `<button class="ghost" style="min-height:36px;font-size:14px" data-act="income">＋収入</button>` : ''}</div>
       <div class="big num">${yen(s.takeHome)}</div>`}
-      <div class="sub num">${esc(set.names.a)} ${yen(s.byPerson.a)} ／ ${esc(set.names.b)} ${yen(s.byPerson.b)}${s.allowance ? ` ／ 扶養手当 ${yen(s.allowance)} は手取り外（子どもの口座へ）` : ''}${s.bonus ? ` ／ ボーナス ${yen(s.bonus)} は特別費の財源` : ''}</div>
       ${monthCharts(s, true)}
+      <div class="sub num" style="margin-top:6px">手取りの内訳：${esc(set.names.a)} ${yen(s.byPerson.a)} ／ ${esc(set.names.b)} ${yen(s.byPerson.b)}${s.allowance ? ` ／ 扶養手当 ${yen(s.allowance)} は手取り外（子どもの口座へ）` : ''}${s.bonus ? ` ／ ボーナス ${yen(s.bonus)} は特別費の財源` : ''}</div>
     </div>
     ${s.uncatCount ? `<div class="banner red">未分類の支出が ${s.uncatCount} 件（${yen(s.uncat)}）あります。分類しないと5:2:3の判定がずれます。<br><button data-act="uncat">分類する</button></div>` : ''}
     <div class="quick slim">
