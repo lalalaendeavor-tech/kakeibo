@@ -2226,7 +2226,14 @@ function applyResult(r, how) {
   const flagged = ed.items.filter(x => x.flag).length;
   const pre = how !== 'AI' && fallbackWhy ? `${fallbackWhy}ため、` : ''; fallbackWhy = '';
   const noKey = how !== 'AI' && !aiAvailable() && local.aiMode !== 'ocr' ? '　※AIのキーが未登録のため、精度の低い端末内OCRで読みました。「設定 → レシートの読み取り」でGeminiを選ぶと、無料のキーでAIの読み取りが使えます。' : '';
-  setStatus(`${pre}${how}で読み取りました。${flagged ? `色の付いた${flagged}行を確認して` : '内容を確認して'}「保存」を押してください。${noKey}`, { acts: how === 'AI' ? [['retry-ocr', '端末内OCRで読み直す']] : aiAvailable() ? [['retry-ai', 'AIで読み直す']] : [] });
+  let timing = '';
+  if (readTimes && readTimes.calls.length) {
+    const T = readTimes, ok = T.calls.find(c => c.ok), waited = T.calls.filter(c => !c.ok).reduce((a, c) => a + c.ms, 0);
+    const total = performance.now() - T.start;
+    timing = `　〔かかった時間：合計${sec(total)}秒（画像の読み込み${sec(T.load)}・準備${sec(T.prep)}・AI${ok ? sec(ok.ms) : '-'}秒${waited || T.calls.length > 1 ? `・混雑の待ちと読み直し${sec(total - T.load - T.prep - (ok ? ok.ms : 0))}秒` : ''}）、${ok ? (GEMINI_NAMES[ok.model] || ok.model) : ''}、画像${T.parts}枚・${T.kb}KB〕`;
+  }
+  readTimes = null;
+  setStatus(`${pre}${how}で読み取りました。${flagged ? `色の付いた${flagged}行を確認して` : '内容を確認して'}「保存」を押してください。${noKey}${timing}`, { acts: how === 'AI' ? [['retry-ocr', '端末内OCRで読み直す']] : aiAvailable() ? [['retry-ai', 'AIで読み直す']] : [] });
 }
 async function readViaAI(img) {
   const sample = await cap('sample');
@@ -2245,7 +2252,7 @@ const PROVIDERS = {
   claude: { name: 'Claude（Anthropic）', keyName: 'apiKey', modelName: 'model', keyRe: /^sk-ant-[A-Za-z0-9_-]{20,}$/, keyHint: 'sk-ant- で始まるキー',
     models: { 'claude-sonnet-5-5': '高精度（Sonnet 5.5・1枚あたり約2〜3円）', 'claude-haiku-5-5': '節約（Haiku 5.5・1枚あたり1円未満）' } },
   gemini: { name: 'Gemini（Google）', keyName: 'geminiKey', modelName: 'gmodel', keyRe: /^(AQ\.[A-Za-z0-9_.-]{20,}|AIza[A-Za-z0-9_-]{30,})$/, keyHint: 'AQ. で始まるキー（古いキーは AIza…）',
-    models: { 'gemini-3.8-flash': '無料で使える（Gemini 3.8 Flash・無料枠は1日20枚ほどまで）', 'gemini-4-argon': '高精度（Gemini 4 Argon・有料のキーのみ・1枚あたり約3〜4円）' } },
+    models: { 'gemini-3.8-flash': '無料で使える（Gemini 3.8 Flash・無料枠は1日20枚ほどまで）', 'gemini-3.5-flash-lite': '速さ優先（Gemini 3.5 Flash-Lite・無料・精度はやや下がる）', 'gemini-4-argon': '高精度（Gemini 4 Argon・有料のキーのみ・1枚あたり約3〜4円）' } },
 };
 // まだ選んでいなければ、Claudeのキーがある人はClaude、ない人は無料のキーで使えるGeminiを初めに表示する
 const provider = () => PROVIDERS[local.provider] ? local.provider : (local.apiKey ? 'claude' : 'gemini');
@@ -2336,35 +2343,47 @@ function parseJSONText(t) {
 }
 async function readViaAPI(img) {
   const pv = provider();
+  const tp = performance.now();
   const imgs = await receiptImages(img, 3, pv === 'gemini' ? 2048 : 2576, 3, 0.85);
+  if (readTimes) { readTimes.prep = performance.now() - tp; readTimes.calls = []; readTimes.parts = imgs.length; readTimes.kb = Math.round(imgs.reduce((a, b) => a + (b?.size || 0), 0) / 1024); }
   aiCtl = new AbortController();
   const timer = setTimeout(() => aiCtl?.abort(), 180000);
   const label = PROVIDERS[pv].name.replace(/（.*/, '');
   setStatus(`AI（${label}）で読み取り中…（10〜60秒ほど）`, { busy: true, acts: [['stop', '中止']] });
   // 混み合い（503・529）や回数の上限（429）のときは、少し待って同じモデルでもう一度。
   // Geminiはそれでも駄目なら、無料枠で使える別のモデルに切り替えて読む（モデルごとに回数の枠が別）
-  const models = pv === 'gemini' ? [...new Set([modelOf(pv), ...GEMINI_FALLBACK])] : [modelOf(pv)];
+  // 混み合い（503）や回数の上限（429）のモデルでは待たずに、すぐ次のモデルへ切り替える。
+  // 直前に混んでいたモデルはしばらく後回しにして、次のレシートで同じ待ちをくり返さない（並行して送ると無料枠の回数が倍減るので行わない）
+  const now = Date.now(), busy = local.gBusy || {};
+  let models = pv === 'gemini' ? [...new Set([modelOf(pv), ...GEMINI_FALLBACK])] : [modelOf(pv)];
+  if (pv === 'gemini') models = [...models.filter(m => !(busy[m] > now)), ...models.filter(m => busy[m] > now)];
   const prompt = aiPrompt(imgs.length) + '\nJSONだけを返してください。';
   const ctl = aiCtl;
   let lastErr = null;
+  const markBusy = (m, code) => { if (pv !== 'gemini') return; local.gBusy = { ...(local.gBusy || {}), [m]: Date.now() + (code === 'rate_limited' ? 3600000 : 600000) }; saveLocal(); };
   try {
-    for (let i = 0; i < models.length; i++) {
-      const waits = i === 0 ? [2000] : [2500];   // 混み合ったら少し待って1回だけ読み直し、駄目なら早めに別のモデルへ
-      for (let t = 0; t <= waits.length; t++) {
-        if (ctl.signal.aborted) throw { code: 'cancelled' };
-        try {
-          const text = await callAI(pv, imgs, prompt, 4000, ctl.signal, models[i]);
-          return cleanAI(parseJSONText(text));
-        } catch (e) {
-          lastErr = e;
-          if (!['busy', 'rate_limited'].includes(e?.code)) throw e;
-          if (t < waits.length) {
-            setStatus(`AI（${GEMINI_NAMES[models[i]] || label}）が混み合っているため、少し待って読み直しています…（${t + 1}回目）`, { busy: true, acts: [['stop', '中止']] });
-            await new Promise(res => setTimeout(res, waits[t]));
-          }
-        }
+    // 1周目は各モデル1回ずつ待たずに。全部混んでいたら、2秒おいて最初のモデルだけもう一度
+    const plan = [...models.map(m => ({ m, wait: 0 })), { m: models[0], wait: 2000 }];
+    for (let i = 0; i < plan.length; i++) {
+      const { m, wait } = plan[i];
+      if (ctl.signal.aborted) throw { code: 'cancelled' };
+      if (wait) {
+        setStatus(`AIがどれも混み合っているため、少し待って読み直しています…`, { busy: true, acts: [['stop', '中止']] });
+        await new Promise(res => setTimeout(res, wait));
+      } else if (i > 0) setStatus(`混み合っているため、別のモデル（${GEMINI_NAMES[m] || m}）で読み直しています…`, { busy: true, acts: [['stop', '中止']] });
+      const tc = performance.now();
+      try {
+        const text = await callAI(pv, imgs, prompt, 4000, ctl.signal, m);
+        readTimes?.calls.push({ model: m, ms: performance.now() - tc, ok: true });
+        if (local.gBusy && local.gBusy[m]) { delete local.gBusy[m]; saveLocal(); }
+        return cleanAI(parseJSONText(text));
+      } catch (e) {
+        readTimes?.calls.push({ model: m, ms: performance.now() - tc, ok: false });
+        lastErr = e;
+        if (!['busy', 'rate_limited'].includes(e?.code)) throw e;
+        markBusy(m, e.code);
+        if (pv !== 'gemini' && !wait) { plan.splice(i + 1, plan.length, { m, wait: 3000 }); }
       }
-      if (i + 1 < models.length) setStatus(`混み合っているため、別のモデル（${GEMINI_NAMES[models[i + 1]] || models[i + 1]}）で読み直しています…`, { busy: true, acts: [['stop', '中止']] });
     }
     throw lastErr;
   } finally { clearTimeout(timer); aiCtl = null; }
@@ -2421,11 +2440,15 @@ async function readReceipt(mode) {
     setStatus('文字を読み取れませんでした。画像を見ながら手入力で保存できます。', { acts: aiAvailable() ? [['retry-ai', 'AIで読み直す']] : [['retry-ocr', 'もう一度読む']] });
   }
 }
+// 読み取りにかかった時間（どこで時間がかかっているかを、結果の表示に添える）
+let readTimes = null;
+const sec = ms => (ms / 1000).toFixed(1);
 async function startReceipt(file) {
   fallbackWhy = '';
+  readTimes = { start: performance.now(), load: 0, prep: 0, calls: [] };
   openExpense(null, { receipt: true, source: 'receipt' });
   setStatus('画像を読み込み中…', { busy: true });
-  try { const r = await loadImage(file); curImg = r.img; setImage(r.url); ed.imageBlob = await thumbBlob(r.img); }
+  try { const r = await loadImage(file); curImg = r.img; setImage(r.url); ed.imageBlob = await thumbBlob(r.img); readTimes.load = performance.now() - readTimes.start; }
   catch (e) { setStatus('画像を開けませんでした。別の画像を選ぶか、手入力してください。'); return; }
   readReceipt(local.aiMode === 'ocr' || !aiAvailable() ? 'ocr' : aiMode());
 }
