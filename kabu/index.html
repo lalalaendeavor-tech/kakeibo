@@ -369,7 +369,8 @@ async function runFind(){if(finding)return;finding=true;const f={...findState},m
  if(items.length){findRes={at:Date.now(),market:f.market,mode:f.mode,scanned,items:[...new Set(items)],excluded};S.set("findRes",findRes)}
  if(view==="find"){renderFind();if(errs.length)status("fst",errs.join(" / "),true);else status("fst","")}}
 function drawFind(){const out=$("fout");if(!out)return;const R=findRes;
- if(!R||!R.items||!R.items.length){out.innerHTML=`<div class="empty">市場と選び方を選んで「探す」を押してください。</div>`;return}
+ // 米国企業だけに絞る前の古い結果は使わない（外国企業が混ざっているため）
+ if(!R||!R.items||!R.items.length||!("excluded" in R)){out.innerHTML=`<div class="empty">市場と選び方を選んで「探す」を押してください。</div>`;return}
  const all=R.items.map(t=>db[t]&&db[t].d?analyze(t,db[t].d):null).filter(r=>r&&(r.mk!=="US"||!r.D.country||r.D.country==="United States")).sort((a,b)=>b.total-a.total);
  const ex=R.excluded||[],exLine=ex.length?`<p class="hint" style="margin:2px 4px 0">米国株は本社が米国にある企業だけを表示しています。本社が米国外の${ex.length}社（${ex.slice(0,4).map(x=>esc(x.name||x.symbol)+(x.country?"・"+esc(CTRY[x.country]||x.country):"")).join("、")}${ex.length>4?"など":""}）は外しました。</p>`:"";
  const rows=findState.aOnly?all.filter(r=>r.total>=70):all.slice();
