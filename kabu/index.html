@@ -352,15 +352,17 @@ if(findState.mode==="div")sortKey="dy";else if(findState.mode==="pgrowth")sortKe
 const aOnlyOf=m=>{const v=findState.aOnlyBy[m];return v===undefined?m==="arank":v};
 // 高配当で気をつけたい点（データから分かるものだけ）
 function divFlags(r){const D=r.D,f=[],fw=num(D.dps_forward),tr=num(D.dps_trailing),po=num(D.payout),d5=num(D.div5y),ng=num(D.ni_growth);
+ if(D.div_mismatch)f.push("予想配当のデータが実績の2倍超（誤りの可能性があるため実績で計算）");
  if(ok(fw)&&ok(tr)&&tr>0&&fw<tr*0.95)f.push("減配予想");
  if(ok(po)&&po>100)f.push("配当性向100%超");
  if(ok(d5)&&d5>0&&ok(r.dy)&&r.dy>d5*1.5)f.push("いつもより高い利回り");
  if(ok(ng)&&ng<0)f.push("直近の通期は減益");
+ if(ok(r.dy)&&r.dy>=10)f.push("利回り10%以上（特別配当などで一時的な可能性）");
  return f}
 function condHtml(f){
- if(f.mode==="div")return`<div class="warn" style="background:var(--soft)"><b>高配当の条件</b><br>予想配当利回り ${f.dy}%以上（下で選べます）・赤字でない（PER 0倍超、日本株25倍以下・米国株35倍以下）・時価総額 日本株1,000億円以上／米国株20億ドル以上。<br>⚠ は気をつけたい点です：減配予想（予想配当が実績より5%超少ない）、配当性向100%超、いつもより高い利回り（5年平均の1.5倍超で、株価が下がった一時的な高さの可能性）、直近の通期は減益。</div>
+ if(f.mode==="div")return`<div class="warn" style="background:var(--soft)"><b>高配当の条件</b><br>予想配当利回り ${f.dy}%以上（下で選べます）・赤字でない（PER 0倍超、日本株25倍以下・米国株35倍以下）・時価総額 日本株1,000億円以上／米国株20億ドル以上。条件に合う全社を利回りの高い順に並べ、上位から詳しく調べます。利回り20%超は特別配当かデータの誤りとみなして外します。予想配当が実績の2倍を超える銘柄はデータの誤りが多いため、実績配当で利回りを計算します。<br>⚠ は気をつけたい点です：減配予想（予想配当が実績より5%超少ない）、配当性向100%超、いつもより高い利回り（5年平均の1.5倍超で、株価が下がった一時的な高さの可能性）、直近の通期は減益、利回り10%以上。</div>
   <p class="hint" style="margin:8px 2px 6px">配当利回りの下限</p><div class="chips" id="fdy">${DY_OPTS.map(v=>`<button data-v="${v}" aria-pressed="${f.dy===v}">${v}%以上</button>`).join("")}</div>`;
- if(f.mode==="pgrowth")return`<div class="warn" style="background:var(--soft)"><b>低PER×高ROE×利益成長の条件</b><br>日本株：PER 14倍以下・ROE 10%以上・利益成長率 20%以上<br>米国株：PER 18倍以下・ROE 18%以上・利益成長率 20%以上<br>PERとROEは採点で16点以上になる水準です。利益成長率は、直近の通期決算の純利益が1つ前の期より何%増えたかです。前の期が赤字や、純利益が取れない銘柄は外します。</div>`;
+ if(f.mode==="pgrowth")return`<div class="warn" style="background:var(--soft)"><b>低PER×高ROE×利益成長の条件</b><br>日本株：PER 14倍以下・ROE 10%以上・利益成長率 20%以上<br>米国株：PER 18倍以下・ROE 18%以上・利益成長率 20%以上<br>PERとROEは採点で16点以上になる水準です。利益成長率は、直近の通期決算の純利益が1つ前の期より何%増えたかです。前の期が赤字や、純利益が取れない銘柄は外します。PERとROEの条件に合う会社は全社、利益成長率を調べます。</div>`;
  return""}
 function renderFind(){setTitle("割安株を探す");$("refresh").hidden=true;const f=findState;
  $("main").innerHTML=`<div class="card">
@@ -370,7 +372,7 @@ function renderFind(){setTitle("割安株を探す");$("refresh").hidden=true;co
   ${condHtml(f)}
   <label class="switch"><span>A判定（70点以上）だけ表示</span><input type="checkbox" id="fa" ${aOnlyOf(f.mode)?"checked":""}></label>
   <button class="big" id="fgo">${finding?"探しています…":"探す"}</button>
-  <p class="hint" style="margin:8px 2px 0">市場の大型・中型株から条件に合う候補を集め、指標を取り直して5つの軸で採点します。米国株は本社が米国にある企業だけです。10〜60秒ほどかかります。</p></div>
+  <p class="hint" style="margin:8px 2px 0">市場の大型・中型株から条件に合う候補を集め、指標を取り直して5つの軸で採点します。米国株は本社が米国にある企業だけです（投資ファンドは除きます）。10〜60秒ほどかかります。</p></div>
  <div id="fst" class="status"></div><div id="fout"></div>`;
  for(const b of $("fm").querySelectorAll("button"))b.onclick=()=>{f.market=b.dataset.k;S.set("find",f);renderFind()};
  for(const b of $("fmode").querySelectorAll("button"))b.onclick=()=>{f.mode=b.dataset.k;if(f.mode==="div")sortKey="dy";else if(f.mode==="pgrowth")sortKey="ng";else sortKey="total";S.set("find",f);renderFind()};
@@ -381,7 +383,7 @@ async function runFind(){if(finding)return;finding=true;const f={...findState},m
  const items=[],errs=[],excluded=[],meta={};let scanned=0;
  for(const mk of mks){status("fst",`${mk==="JP"?"日本株":"米国株"}から候補を集めています…`,false,true);
   try{const prm={action:"screen",market:mk,mode:f.mode,n:12};if(f.mode==="div")prm.dy=f.dy;
-   const j=await api(prm);scanned+=j.scanned||0;excluded.push(...(j.excluded||[]));meta[mk]={growth:j.growth||null,div:j.div||null,count:(j.items||[]).length};
+   const j=await api(prm);scanned+=j.scanned||0;excluded.push(...(j.excluded||[]));meta[mk]={growth:j.growth||null,div:j.div||null,count:(j.items||[]).length,funds:(j.funds||[]).length};
    for(const d of j.items||[]){const tk=d.symbol;if(!tk)continue;const old=db[tk];db[tk]={at:Date.now(),d:old&&old.d&&old.d.history?{...d,history:old.d.history}:d};
     quotes[tk]={at:Date.now(),q:{price:d.price,change_pct:d.change_pct,price_time:d.price_date,price_status:d.price_status}};items.push(tk)}}
   catch(e){errs.push(`${mk==="JP"?"日本株":"米国株"}: ${e.message}`)}}
@@ -402,12 +404,18 @@ function drawFind(){const out=$("fout");if(!out)return;const R=findRes;
  const all=R.items.map(t=>db[t]&&db[t].d?analyze(t,db[t].d):null).filter(r=>r&&(r.mk!=="US"||!r.D.country||r.D.country==="United States")).sort((a,b)=>b.total-a.total);
  const ex=R.excluded||[],exLine=ex.length?`<p class="hint" style="margin:2px 4px 0">米国株は本社が米国にある企業だけを表示しています。本社が米国外の${ex.length}社（${ex.slice(0,4).map(x=>esc(x.name||x.symbol)+(x.country?"・"+esc(CTRY[x.country]||x.country):"")).join("、")}${ex.length>4?"など":""}）は外しました。</p>`:"";
  const M=R.meta||{},mkName=m=>m==="JP"?"日本株":"米国株";
- const metaLine=R.mode==="pgrowth"?Object.entries(M).filter(([,v])=>v.growth).map(([m,v])=>`${mkName(m)}：PER ${v.growth.per_max}倍以下・ROE ${v.growth.roe_min}%以上の${v.growth.checked}社を調べ、純利益が取れない${v.growth.missing}社を除き、利益成長率20%以上は${v.growth.passed}社`).join("。")
-  :R.mode==="div"?Object.entries(M).filter(([,v])=>v.div).map(([m,v])=>`${mkName(m)}：利回り${v.div.min_yield}%以上は${v.div.passed}社`).join("。"):"";
+ const fundN=Object.values(M).reduce((a,v)=>a+(v.funds||0),0),fundLine=fundN?`<p class="hint" style="margin:2px 4px 0">名前に「Fund」がつく投資ファンド${fundN}本は会社ではないため外しました。</p>`:"";
+ const fmtN=x=>Number(x).toLocaleString("ja-JP");
+ const gLine=(m,g)=>g.total!==undefined?`${mkName(m)}：PER ${g.per_max}倍以下・ROE ${g.roe_min}%以上は${fmtN(g.total)}社。${g.checked<g.total?`うち${fmtN(g.checked)}社`:"全社"}の利益成長率を調べ、純利益が取れない${g.missing}社を除き、20%以上は${g.passed}社${g.detailed<g.passed?`（成長率の高い${g.detailed}社を表示）`:""}`
+  :`${mkName(m)}：PER ${g.per_max}倍以下・ROE ${g.roe_min}%以上の${g.checked}社を調べ、純利益が取れない${g.missing}社を除き、利益成長率20%以上は${g.passed}社`;
+ const dLine=(m,v)=>v.matched!==undefined?`${mkName(m)}：利回り${v.min_yield}%以上は${fmtN(v.matched)}社${v.fetched<v.total?`（条件に合う${fmtN(v.total)}社のうち${fmtN(v.fetched)}社から）`:""}。利回りの高い順に${v.checked}社を調べ、${v.passed}社を表示${(v.insane||[]).length?`。利回り${v.max_sane}%超の${v.insane.length}社（${v.insane.slice(0,3).map(x=>x.name+" "+x.yield+"%").join("、")}${v.insane.length>3?"など":""}）は特別配当かデータの誤りとみなして外しました`:""}`
+  :`${mkName(m)}：利回り${v.min_yield}%以上は${v.passed}社`;
+ const metaLine=R.mode==="pgrowth"?Object.entries(M).filter(([,v])=>v.growth).map(([m,v])=>gLine(m,v.growth)).join("。")
+  :R.mode==="div"?Object.entries(M).filter(([,v])=>v.div).map(([m,v])=>dLine(m,v.div)).join("。"):"";
  const aOnly=aOnlyOf(R.mode),rows=aOnly?all.filter(r=>r.total>=70):all.slice();
  const key=r=>sortKey==="total"?r.total:sortKey==="dy"?(r.dy??-1):sortKey==="ng"?(num(r.D.ni_growth)??-1e9):r.scores[sortKey];rows.sort((a,b)=>key(b)-key(a)||b.total-a.total);
  const head=`<h2>${R.market==="ALL"?"日米両方":mkName(R.market)}・${esc(MODE_L[R.mode]||"")}${R.mode==="div"?`（${R.dy}%以上）`:""}：${aOnly?`A以上 ${rows.length}銘柄`:`${rows.length}銘柄`}</h2>
-  <p class="hint" style="margin:0 4px">${new Date(R.at).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}に${R.scanned||"多数の"}銘柄から絞り込み、${all.length}銘柄を採点</p>${metaLine?`<p class="hint" style="margin:2px 4px 0">${esc(metaLine)}。</p>`:""}${exLine}`;
+  <p class="hint" style="margin:0 4px">${new Date(R.at).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}に${R.scanned||"多数の"}銘柄から絞り込み、${all.length}銘柄を採点</p>${metaLine?`<p class="hint" style="margin:2px 4px 0">${esc(metaLine)}。</p>`:""}${exLine}${fundLine}`;
  if(!rows.length){out.innerHTML=head+`<div class="card"><p>${all.length?`この条件でA以上になった銘柄はありませんでした。最高は ${esc(dname(all[0]))}（${all[0].total}点）です。`:"この条件に合う銘柄はありませんでした。"}</p><p class="hint">${all.length?"「A判定だけ表示」を外すと全候補を見られます。":""}${R.mode==="div"?"利回りの下限を下げると候補が増えます。":"選び方を変えると別の候補が出ます。"}</p></div>`;return}
  const sorts=[["total","総合"],...(R.mode==="div"?[["dy","配当利回り"]]:[]),...(R.mode==="pgrowth"?[["ng","利益成長"]]:[]),...AX.map((a,i)=>[i,a])];
  out.innerHTML=head+`<div class="chips" style="margin-top:8px" id="fsort">${sorts.map(([k,l])=>`<button data-s="${k}" aria-pressed="${String(k)===String(sortKey)}">${l}順</button>`).join("")}</div>
