@@ -266,7 +266,7 @@ function renderHome(){setTitle("株価判定");$("refresh").hidden=false;
  <h2 style="margin:14px 4px 6px">ウォッチリスト</h2>
  <div class="seg" id="hmode" style="margin:0 2px 6px">${[["list","リスト"],["heat","ヒートマップ"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${homeMode===k}">${l}</button>`).join("")}</div>
  <div id="pfalert"></div><div id="hst" class="status"></div><div id="wlist"></div>
- <p class="hint" style="margin:8px 4px">銘柄を押すと詳しい判定を開きます。詳細画面の ☆ でウォッチリストに入れたり外したりできます。</p>`;
+ <p class="hint" style="margin:8px 4px">銘柄を押すと詳しい判定を開きます。検索の候補・最近調べた銘柄・詳細画面の ☆ で、ウォッチリストに入れたり外したりできます。</p>`;
  const q=$("q");
  q.addEventListener("input",e=>{if(e.isComposing)return;clearTimeout(suggTimer);suggTimer=setTimeout(()=>suggest(q.value),280)});
  q.addEventListener("compositionend",()=>{clearTimeout(suggTimer);suggTimer=setTimeout(()=>suggest(q.value),120)});
@@ -276,13 +276,13 @@ function renderHome(){setTitle("株価判定");$("refresh").hidden=false;
 async function suggest(v){const box=$("sugg");if(!box)return;v=v.trim();if(!v){box.innerHTML="";return}
  const head=looksCode(v)?[{symbol:norm(v),name:"このコードで判定する",exchange:"",code:true}]:[];
  box.innerHTML=srowsHtml(head)+`<div class="hint" style="padding:12px 14px"><span class="spin"></span>検索中…</div>`;bindSrows(box,"home");
- try{const res=await searchNames(v);if($("q")?.value.trim()!==v)return;const all=head.concat(res.filter(x=>!head.some(h=>h.symbol===x.symbol)));
-  box.innerHTML=all.length?srowsHtml(all)+(res.length?"":`<div class="hint" style="padding:10px 14px">名前では見つかりませんでした。</div>`):`<div class="hint" style="padding:12px 14px">見つかりませんでした。社名の一部（例：トヨタ、三菱UFJ、アップル）か、コード（例：7203、AAPL）で試してください。</div>`;bindSrows(box,"home")}
+ try{const res=await searchNames(v);if($("q")?.value.trim()!==v)return;const all=res.length?res:head;
+  box.innerHTML=all.length?srowsHtml(all)+(res.length?"":`<div class="hint" style="padding:10px 14px">名前では見つかりませんでした。コードとして開くこともできます。</div>`):`<div class="hint" style="padding:12px 14px">見つかりませんでした。社名の一部（例：トヨタ、三菱UFJ、アップル）か、コード（例：7203、AAPL）で試してください。</div>`;bindSrows(box,"home")}
  catch(e){box.innerHTML=srowsHtml(head)+`<div class="hint" style="padding:12px 14px">${esc(e.message)}</div>`;bindSrows(box,"home")}}
 /* 名前・コードの検索（ホームと持ち株で共通） */
 const searchCache={};
 async function searchNames(v){v=String(v||"").trim();if(!v)return[];if(searchCache[v]&&Date.now()-searchCache[v].at<600e3)return searchCache[v].r;
- const j=await api({action:"search",q:v});const r=(j.results||[]).filter(x=>x&&x.symbol);searchCache[v]={at:Date.now(),r};return r}
+ const j=await api({action:"search",q:v});const r=(j.results||[]).filter(x=>x&&x.symbol&&(!/\./.test(x.symbol)||/\.T$/.test(x.symbol)));searchCache[v]={at:Date.now(),r};return r}
 const mktLabel=(sym,ex)=>ex||(mktOf(sym)==="JP"?"東証":"米国");
 const pfHolds=()=>new Set(pfBuild(pf.tx).holds.filter(h=>h.q>0).map(h=>h.sym));
 function srowsHtml(list,opt={}){const held=pfHolds();return list.map(x=>{const sym=x.symbol,inW=wl.includes(sym),inP=held.has(sym);
@@ -1314,7 +1314,7 @@ function drawPfAdd(){const box=$("pfadd");if(!box)return;const f=pfForm,syms=[..
   if(!v||document.activeElement!==inp&&!box.dataset.keep){if(!v&&hist.length&&document.activeElement===inp){box.innerHTML=`<div class="hint" style="padding:8px 14px 2px">最近調べた銘柄</div>`+srowsHtml(histRows().slice(0,6),{pick:true,when:true});bindSrows(box,"pf",pick)}else if(!v)box.innerHTML="";return}
   const head=looksCode(v)?[{symbol:norm(v),name:`${short(norm(v))} を選ぶ`,exchange:"",code:true}]:[];
   box.innerHTML=srowsHtml(head,{pick:true})+`<div class="hint" style="padding:10px 14px"><span class="spin"></span>探しています…</div>`;bindSrows(box,"pf",pick);
-  try{const r=await searchNames(v);if(inp.value.trim()!==v)return;const all=head.concat(r.filter(x=>!head.some(h=>h.symbol===x.symbol)));
+  try{const r=await searchNames(v);if(inp.value.trim()!==v)return;const all=r.length?r:head;
    box.innerHTML=all.length?srowsHtml(all,{pick:true}):`<div class="hint" style="padding:10px 14px">見つかりませんでした。社名の一部かコードで試してください。</div>`;bindSrows(box,"pf",pick)}
   catch(e){box.innerHTML=`<div class="hint" style="padding:10px 14px">${esc(e.message)}</div>`}};
  $("pfsym").oninput=e=>{if(e.isComposing)return;clearTimeout(sugT);$("pfsymst").textContent="";sugT=setTimeout(pfSugDraw,280)};
