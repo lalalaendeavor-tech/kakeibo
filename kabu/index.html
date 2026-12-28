@@ -726,6 +726,7 @@ function renderGuide(){setTitle("用語と点数");$("refresh").hidden=true;
   <dt>単元・単元未満株</dt><dd>日本株はふつう100株（1単元）単位で売り買いします。証券会社によっては1株から買える「単元未満株」もあります。</dd>
   <dt>為替の換算</dt><dd>ドル建ての金額 × 1ドルが何円か（Yahoo Financeのドル円の値）。為替が取れないときは、円とドルを合わせた合計を出しません。</dd>
   <dt>メモ</dt><dd>持っている銘柄ごとに、買った理由・売る条件・気づいたことなどを書いた日つきで残せます。後から何件でも足せます。</dd>
+  <dt>CSV・スクショからの読み込み</dt><dd>証券会社で保存した保有銘柄の一覧（CSV）や、スクショから写真アプリでコピーした文字から、株数と買値をまとめて「買った」記録に足します。どの列が何かや読み取った数字は、取り込む前に画面で確かめて直せます。ファイルや文字はこの端末の中だけで読み、外へは送りません。すでに記録がある銘柄は、二重にならないよう外せます。</dd>
   <dt>投資日記</dt><dd>日付ごとに書きためる記録です。銘柄を選んで書くとその銘柄のメモにもなり、「全体の日記」には相場のようすやふり返りを書けます。売り買いの記録も同じ日に並ぶので、そのとき何を考えて売り買いしたかを後から見直せます。過去の日付でも書けます（先の日付は不可）。</dd>
   <dt>逆指値</dt><dd>証券会社に「この値段まで下がったら売る」などと先に出しておく注文。このアプリの売る条件は注文ではなく、開いたときに知らせるだけです。</dd></dl>
  </details>
@@ -1008,7 +1009,7 @@ function pfLoad(){const d={v:1,budget:{total:null,cap:null,near:5},tx:[],exit:{}
  const o={v:1,budget:B,tx:Array.isArray(v.tx)?v.tx.filter(t=>t&&typeof t.sym==="string"&&ok(t.qty)&&t.qty>0&&ok(t.price)&&t.price>0):[],exit:v.exit&&typeof v.exit==="object"?v.exit:{},memo:v.memo&&typeof v.memo==="object"?v.memo:{},sort:PF_SORT[v.sort]?v.sort:"val",hide:!!v.hide};
  for(const[s,c]of Object.entries(o.exit))for(const[k,kind]of[["why","買った理由"],["sell","売る条件"]])if(c&&c[k]){(o.memo[s]=o.memo[s]||[]).push({id:k+Date.now().toString(36),d:jstToday(),k:kind,t:String(c[k])});delete c[k]}
  return o}
-let pf=pfLoad(),pfMsg=null,pfUndo=null,pfOpen={},pfExitOpen=null,pfForm={side:"buy",acct:"nisa"},pfCalcSt={sym:"",unit:100,price:"",amt:""},pfLoading=false,pfAddOpen=null,pfDia={flt:"all",days:10,tx:true,edit:null,draft:null};
+let pf=pfLoad(),pfMsg=null,pfUndo=null,pfOpen={},pfExitOpen=null,pfForm={side:"buy",acct:"nisa"},pfCalcSt={sym:"",unit:100,price:"",amt:""},pfLoading=false,pfAddOpen=null,pfImp=null,pfPaste=null,pfDia={flt:"all",days:10,tx:true,edit:null,draft:null};
 const pfSave=()=>S.set("pf",pf);
 const ccyOf=sym=>mktOf(sym)==="JP"?"JPY":"USD";
 const fq=q=>ok(q)?q.toLocaleString("ja-JP",{maximumFractionDigits:4}):"–";
@@ -1108,7 +1109,7 @@ function pfUndoBtn(){return pfUndo?` <button class="btn" id="pfundo">元に戻�
 function drawPf(msg,err){const out=$("pfout");if(!out)return;if(msg){pfMsg={t:msg,err,at:Date.now()};if(!err)toast(msg)}else if(pfMsg&&Date.now()-pfMsg.at<20000){msg=pfMsg.t;err=pfMsg.err}else pfMsg=null;const fx=pfFx(),B=pf.budget,{holds,errs}=pfBuild(pf.tx),sm=pfSum(holds,fx,B),al=pfAlerts(sm),hit=al.filter(a=>a.lv==="hit"),nr=al.filter(a=>a.lv==="near");
  const fxLine=sm.hasUS||pfCalcSt.sym&&ccyOf(pfCalcSt.sym)==="USD"?(fx?`<p class="hint" style="margin:6px 0 0">米国株は 1ドル＝${fx.rate.toFixed(3)}円（Yahoo Financeの値、${esc(fx.time||"時刻不明")}）で円に直しています。買ったときの為替ではありません。</p>`:`<p class="hint" style="margin:6px 0 0;color:var(--bad);font-weight:700">⚠ 為替（ドル円）が取れていないため、円とドルを合わせた合計は出していません。</p>`):"";
  if(pfAddOpen===null)pfAddOpen=!sm.syms.length;if(pfForm.sym&&!pf.tx.some(t=>t.sym===pfForm.sym))pfAddOpen=true;
- let h=`<div id="pfmsg" class="status"></div><details class="card" id="pfaddbox" style="padding:0" ${pfAddOpen?"open":""}><summary style="display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:0 16px;font-weight:800;font-size:17px;cursor:pointer"><span>＋ 記録を足す（買った・売った）</span><span class="hint" style="font-weight:400">${pfAddOpen?"閉じる":"開く"}</span></summary><div id="pfadd" style="padding:0 16px 14px"></div></details>`;
+ let h=`<div id="pfmsg" class="status"></div><details class="card" id="pfaddbox" style="padding:0" ${pfAddOpen?"open":""}><summary style="display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:0 16px;font-weight:800;font-size:17px;cursor:pointer"><span>＋ 記録を足す（買った・売った）</span><span class="hint" style="font-weight:400">${pfAddOpen?"閉じる":"開く"}</span></summary><div id="pfadd" style="padding:0 16px 14px"></div><div id="pfimp" style="padding:0 16px 14px;border-top:1px solid var(--line)"></div><div id="pfpaste" style="padding:0 16px 14px;border-top:1px solid var(--line)"></div></details>`;
  if(errs.length)h+=`<div class="note">${errs.map(e=>"⚠ "+esc(e.msg)).join("<br>")}</div>`;
  if(hit.length||nr.length)h+=`<h2>決めた条件</h2><div class="card">${hit.map(a=>`<p style="margin:0 0 8px"><span class="tag" style="background:var(--ink);color:var(--bg)">● 届いた</span><b>${esc(pfName(a.sym))}</b>（${esc(short(a.sym))}）：${esc(a.t)}</p>`).join("")}${nr.map(a=>`<p style="margin:0 0 8px"><span class="tag">○ 近い</span><b>${esc(pfName(a.sym))}</b>（${esc(short(a.sym))}）：${esc(a.t)}</p>`).join("")}<p class="hint" style="margin:0">あなたが決めた条件です。売るかどうかは、ご自身で決めてください。</p></div>`;
  // まとめ
@@ -1170,7 +1171,7 @@ h+=` <h2>何株まで買える？</h2><div class="card" id="pfcalc"></div>
  for(const b of out.querySelectorAll("[data-pmadd]"))b.onclick=()=>pfAddMemo(b.dataset.pmadd);
  for(const b of out.querySelectorAll("[data-pmdel]"))b.onclick=()=>pfDelMemo(b.dataset.pmdel);
  if($("pfsort"))$("pfsort").onchange=e=>{pf.sort=e.target.value;pfSave();drawPf()};
- bindOpen(out);if(msg){status("pfmsg",msg,err);if(pfUndo)$("pfmsg").insertAdjacentHTML("beforeend",pfUndoBtn());if($("pfundo"))$("pfundo").onclick=pfDoUndo}drawPfDiary(holds);drawPfAdd();drawPfCalc(sm);drawPfBud();if(pfExitOpen)pfExitForm();if(actId&&$(actId)&&/^(pfd|pmt-)/.test(actId))$(actId).focus({preventScroll:true})}
+ bindOpen(out);if(msg){status("pfmsg",msg,err);if(pfUndo)$("pfmsg").insertAdjacentHTML("beforeend",pfUndoBtn());if($("pfundo"))$("pfundo").onclick=pfDoUndo}drawPfDiary(holds);drawPfAdd();drawPfImp();drawPfPaste();drawPfCalc(sm);drawPfBud();if(pfExitOpen)pfExitForm();if(actId&&$(actId)&&/^(pfd|pmt-)/.test(actId))$(actId).focus({preventScroll:true})}
 function pfTxList(sym){const t=pf.tx.filter(x=>x.sym===sym).sort((a,b)=>String(b.date).localeCompare(String(a.date)));const c=ccyOf(sym);
  return t.length?`<div>${t.map(x=>`<div class="lst"><div class="nm" style="font-weight:400">${esc(x.date||"日付なし")}　<b>${x.side==="sell"?"売った":"買った"}</b>　${mq(x.qty)} × ${mf(x.price,c)}<br><span class="hint">${PF_ACCT[x.acct]||"その他"}</span></div><button class="btn danger" data-ptdel="${esc(x.id)}" aria-label="${esc(x.date)}の記録を消す">消す</button></div>`).join("")}</div>`:`<p class="hint">記録がありません。</p>`}
 function pfMemoList(sym){const m=pfMemos(sym);return m.length?m.map(x=>`<div class="lst" style="align-items:flex-start"><div class="nm" style="font-weight:400"><span class="hint">${esc(x.d)}${x.tm?" "+esc(x.tm):""}</span> <span class="tag">${esc(x.k||"メモ")}</span><br>${pf.hide?HID:esc(x.t).replace(/\n/g,"<br>")}</div><button class="btn danger" data-pmdel="${esc(sym)}|${esc(x.id)}" aria-label="${esc(x.d)}のメモを消す">消す</button></div>`).join(""):`<p class="hint" style="margin:0">まだメモがありません。</p>`}
@@ -1182,7 +1183,7 @@ function pfDelTx(id){const i=pf.tx.findIndex(x=>x.id===id);if(i<0)return;const t
  if(!confirm(`${short(t.sym)} の ${t.date||""} の「${t.side==="sell"?"売った":"買った"}」記録を消します。すぐ後なら「元に戻す」で戻せます。消しますか？`))return;
  pf.tx.splice(i,1);pfSave();pfUndo={type:"tx",i,t};drawPf("記録を消しました。")}
 function pfDoUndo(){if(!pfUndo)return;const u=pfUndo;pfUndo=null;pfMsg=null;
- if(u.type==="tx")pf.tx.splice(Math.min(u.i,pf.tx.length),0,u.t);else if(u.type==="exit"){if(u.c)pf.exit[u.sym]=u.c;else delete pf.exit[u.sym]}else if(u.type==="budget")pf.budget=u.b;else if(u.type==="memo")(pf.memo[u.sym]=pf.memo[u.sym]||[]).push(u.m);else if(u.type==="memoset"){const a=pf.memo[u.cur.sym]||[],j=a.findIndex(x=>x.id===u.cur.id);if(j>=0)a.splice(j,1);if(!a.length)delete pf.memo[u.cur.sym];(pf.memo[u.prev.sym]=pf.memo[u.prev.sym]||[]).push(u.prev.m)}
+ if(u.type==="tx")pf.tx.splice(Math.min(u.i,pf.tx.length),0,u.t);else if(u.type==="exit"){if(u.c)pf.exit[u.sym]=u.c;else delete pf.exit[u.sym]}else if(u.type==="budget")pf.budget=u.b;else if(u.type==="memo")(pf.memo[u.sym]=pf.memo[u.sym]||[]).push(u.m);else if(u.type==="import"){const ids=new Set(u.ids);pf.tx=pf.tx.filter(t=>!ids.has(t.id))}else if(u.type==="memoset"){const a=pf.memo[u.cur.sym]||[],j=a.findIndex(x=>x.id===u.cur.id);if(j>=0)a.splice(j,1);if(!a.length)delete pf.memo[u.cur.sym];(pf.memo[u.prev.sym]=pf.memo[u.prev.sym]||[]).push(u.prev.m)}
  pfSave();drawPf("元に戻しました。")}
 function fldNum(id,label,val,ph,unit,extra=""){return`<label class="fld"><span>${label}${unit?`<span class="hint" style="font-weight:400">（${unit}）</span>`:""}</span><input id="${id}" inputmode="decimal" autocomplete="off" value="${ok(val)?val:""}" placeholder="${ph||""}" ${extra}></label>`}
 
@@ -1274,6 +1275,127 @@ function drawPfAdd(){const box=$("pfadd");if(!box)return;const f=pfForm,syms=[..
   const test=pfBuild(pf.tx.concat([tx]));if(test.errs.some(e=>e.id===tx.id)){const h=pfBuild(pf.tx).holds.find(h=>h.key===s+"|"+f.acct);return status("pfast",`その日までに${PF_ACCT_S[f.acct]}で持っていた株数（${fq(h?h.q:0)}株）より多くは売れません。日付と口座を確かめてください。`,true)}
   pf.tx.push(tx);pfSave();pfUndo={type:"tx",i:pf.tx.length-1,t:tx};f.qty=null;f.price=null;
   drawPf(`${short(s)}の「${f.side==="sell"?"売った":"買った"}」記録を足しました。`);loadPf(false)}}
+
+/* CSVから持ち株を読み込む：列は画面で選んでもらい、確かめてから記録に足す。ファイルは端末の中だけで読む */
+function csvParse(t){const rows=[];let row=[],f="",q=false;for(let i=0;i<t.length;i++){const c=t[i];
+ if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c;continue}
+ if(c==='"'&&f==="")q=true;else if(c===","){row.push(f);f=""}else if(c==="\n"||c==="\r"){if(c==="\r"&&t[i+1]==="\n")i++;row.push(f);rows.push(row);row=[];f=""}else f+=c}
+ if(f!==""||row.length){row.push(f);rows.push(row)}return rows.map(r=>r.map(x=>x.trim()))}
+function csvDecode(buf){try{return{t:new TextDecoder("utf-8",{fatal:true}).decode(buf).replace(/^\uFEFF/,""),enc:"UTF-8"}}catch(e){}
+ try{return{t:new TextDecoder("shift_jis").decode(buf),enc:"Shift_JIS"}}catch(e){return null}}
+const impNum=v=>{const x=String(v||"").normalize("NFKC").replace(/[,\s円$株口]/g,"");if(!/^-?\d+(\.\d+)?$/.test(x))return null;return+x};
+function impCode(v){const x=String(v||"").normalize("NFKC").trim();let m=/^(\d{3}[0-9A-Z])(?:\D|$)/.exec(x);if(m)return{sym:m[1]+".T",rest:x.slice(m[1].length).trim()};
+ m=/^([A-Z]{1,5}(?:[.\-][A-Z])?)(?:\s|$)/.exec(x.toUpperCase());if(m&&/^[A-Za-z]/.test(x))return{sym:m[1].replace(".","-"),rest:x.slice(m[1].length).trim()};return null}
+const IMP_GUESS={code:/銘柄コード|コード|銘柄|ティッカー/,qty:/保有数量|数量|株数|保有株数/,price:/取得単価|平均取得|取得価格|買付単価|簿価単価/,acct:/預り区分|口座|預り/};
+function impAcct(v){const x=String(v||"");return/NISA|ＮＩＳＡ/i.test(x)?"nisa":/特定/.test(x)?"tokutei":/一般/.test(x)?"ippan":null}
+function impRows(I){const out=[],skip=[];if(I.hdr===null||I.map.code===""||I.map.qty===""||I.map.price==="")return{out,skip};
+ const have=new Set(pf.tx.map(t=>t.sym));
+ for(let r=I.hdr+1;r<I.rows.length;r++){const row=I.rows[r];if(!row.some(c=>c))continue;const n=r+1;
+  const c=impCode(row[I.map.code]);if(!c){skip.push({n,why:"銘柄コードが読めません"});continue}
+  const q=impNum(row[I.map.qty]),p=impNum(row[I.map.price]);
+  if(!ok(q)||q<=0){skip.push({n,why:"株数が数字ではありません"});continue}
+  if(ccyOf(c.sym)==="JPY"&&!Number.isInteger(q)){skip.push({n,why:"日本株の株数が整数ではありません"});continue}
+  if(!ok(p)||p<=0){skip.push({n,why:"買値が数字ではありません"});continue}
+  const acct=I.map.acct!==""?impAcct(row[I.map.acct])||I.acct:I.acct;
+  out.push({n,sym:c.sym,name:c.rest,qty:q,price:p,acct,dup:have.has(c.sym)})}
+ return{out,skip}}
+function drawPfImp(){const box=$("pfimp");if(!box)return;const I=pfImp;
+ let h=`<details ${I?"open":""}><summary style="min-height:44px;display:flex;align-items:center;font-weight:700">証券会社のCSVから読み込む</summary>
+ <p class="hint" style="margin:4px 0 8px">SBI証券などで保存した保有銘柄の一覧（CSVファイル）から、株数と買値をまとめて記録に足します。ファイルはこの端末の中だけで読み、外へは送りません。どの列が何かは下で選び、入る内容を確かめてから取り込みます。</p>
+ <label class="btn" style="display:inline-flex;align-items:center;min-height:44px;cursor:pointer">CSVファイルを選ぶ<input type="file" id="pfimpf" accept=".csv,text/csv,text/plain" style="position:absolute;width:1px;height:1px;opacity:0"></label>`;
+ if(I){const cols=Math.max(0,...I.rows.slice(I.hdr??0,(I.hdr??0)+1).map(r=>r.length));const H=I.hdr!==null?I.rows[I.hdr]:[];
+  const colOpt=(k,optional)=>`<select id="pfimc-${k}"><option value="">${optional?"使わない":"選んでください"}</option>${H.map((x,i)=>`<option value="${i}" ${String(I.map[k])===String(i)?"selected":""}>${i+1}列目：${esc((x||"（空）").slice(0,24))}</option>`).join("")}</select>`;
+  h+=`<p class="hint" style="margin:8px 0 4px">${esc(I.name)}・${I.rows.length}行・文字コード ${I.enc}</p>
+  <label class="fld"><span>見出しの行（列の名前が並んでいる行）</span><select id="pfimh">${I.rows.slice(0,60).map((r,i)=>`<option value="${i}" ${I.hdr===i?"selected":""}>${i+1}行目：${esc(r.filter(Boolean).join("・").slice(0,40)||"（空）")}</option>`).join("")}</select></label>
+  ${I.auto?`<p class="hint" style="margin:-4px 0 6px">見出しと列は、名前から仮に選んでいます。合っているか確かめてください。</p>`:""}
+  <label class="fld"><span>銘柄コードの列</span>${colOpt("code")}</label>
+  <label class="fld"><span>株数（保有数量）の列</span>${colOpt("qty")}</label>
+  <label class="fld"><span>1株の買値（取得単価）の列<span class="hint" style="font-weight:400">（日本株は円、米国株はドルとして読みます）</span></span>${colOpt("price")}</label>
+  <label class="fld"><span>口座の列<span class="hint" style="font-weight:400">（なければ下で選んだ口座になります）</span></span>${colOpt("acct",true)}</label>
+  <label class="fld"><span>口座（列がないとき・読めないとき）</span><select id="pfima">${Object.entries(PF_ACCT).map(([k,l])=>`<option value="${k}" ${I.acct===k?"selected":""}>${l}</option>`).join("")}</select></label>
+  <label class="fld"><span>記録に入れる日付</span><input id="pfimd" type="date" max="${jstToday()}" value="${esc(I.date)}"></label>`;
+  const {out,skip}=impRows(I),dups=[...new Set(out.filter(x=>x.dup).map(x=>x.sym))],use=out.filter(x=>!(I.skipDup&&x.dup));
+  if(I.hdr!==null&&I.map.code!==""&&I.map.qty!==""&&I.map.price!==""){
+   if(!out.length)h+=`<div class="note" style="margin-top:8px">⚠ この選び方では、取り込める行が1つもありません。見出しの行と列の選び方を確かめてください。何も書き換えていません。</div>`;
+   else{h+=`<p style="margin:10px 0 4px;font-weight:700">入る内容（${use.length}件）</p><div style="overflow-x:auto"><table><thead><tr><th>行</th><th>銘柄</th><th>株数</th><th>買値</th><th>口座</th></tr></thead><tbody>${out.slice(0,30).map(x=>`<tr style="${I.skipDup&&x.dup?"opacity:.55;text-decoration:line-through":""}"><td>${x.n}</td><td>${esc(short(x.sym))} ${esc((x.name||pfName(x.sym)).slice(0,14))}</td><td>${mq(x.qty)}</td><td>${mf(x.price,ccyOf(x.sym))}</td><td>${PF_ACCT_S[x.acct]}</td></tr>`).join("")}</tbody></table></div>${out.length>30?`<p class="hint">ほか${out.length-30}件</p>`:""}`;
+    if(dups.length)h+=`<label class="switch" style="margin-top:6px"><span>すでに記録がある銘柄（${dups.map(short).join("、")}）は取り込まない<br><span class="hint">取り込むと株数が二重になります</span></span><input type="checkbox" id="pfimdup" ${I.skipDup?"checked":""}></label>`;
+    if(skip.length)h+=`<p class="hint" style="margin:6px 0 0">読めなかった行 ${skip.length}件（合計や見出しの行かもしれません）：${skip.slice(0,8).map(x=>`${x.n}行目（${x.why}）`).join("、")}${skip.length>8?" ほか":""}</p>`;
+    h+=`<p class="hint" style="margin:6px 0 0">「買った」記録として足します。手数料と税金は入りません。米国株の買値がドルでない場合は、取り込まないでください。</p>`}}
+  h+=`<div class="row" style="margin-top:8px"><button class="btn" id="pfimgo" ${use.length?"":"disabled"}>この内容で取り込む（${use.length}件）</button><button class="btn" id="pfimx">やめる</button></div><div id="pfimst" class="status"></div>`}
+ h+=`</details>`;box.innerHTML=h;
+ $("pfimpf").onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;if(f.size>2e6){status("pfimst","ファイルが大きすぎます（2MBまで）。",true);return}
+  const d=csvDecode(await f.arrayBuffer());if(!d){toast("ファイルの文字を読めませんでした。何も書き換えていません。");return}
+  const rows=csvParse(d.t);if(!rows.length){toast("中身が空のファイルです。何も書き換えていません。");return}
+  let hdr=null;for(let i=0;i<Math.min(rows.length,60);i++){const r=rows[i];if(r.some(c=>IMP_GUESS.code.test(c))&&r.some(c=>IMP_GUESS.qty.test(c))){hdr=i;break}}
+  const map={code:"",qty:"",price:"",acct:""};if(hdr!==null)for(const k of Object.keys(map)){const i=rows[hdr].findIndex(c=>IMP_GUESS[k].test(c));if(i>=0)map[k]=i}
+  pfImp={rows,enc:d.enc,name:f.name,hdr:hdr??0,map,acct:"tokutei",date:jstToday(),skipDup:true,auto:hdr!==null};drawPfImp()};
+ if(!I)return;
+ $("pfimh").onchange=e=>{I.hdr=+e.target.value;I.auto=false;I.map={code:"",qty:"",price:"",acct:""};drawPfImp()};
+ for(const k of["code","qty","price","acct"])$("pfimc-"+k).onchange=e=>{I.map[k]=e.target.value===""?"":+e.target.value;I.auto=false;drawPfImp()};
+ $("pfima").onchange=e=>{I.acct=e.target.value;drawPfImp()};$("pfimd").onchange=e=>{I.date=e.target.value};
+ if($("pfimdup"))$("pfimdup").onchange=e=>{I.skipDup=e.target.checked;drawPfImp()};
+ $("pfimx").onclick=()=>{pfImp=null;drawPfImp()};
+ $("pfimgo").onclick=()=>{const {out}=impRows(I),use=out.filter(x=>!(I.skipDup&&x.dup));if(!use.length)return;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(I.date||"")||I.date>jstToday())return status("pfimst","日付は今日までの日を選んでください。",true);
+  if(!confirm(`${use.length}件を「買った」記録として足します。すぐ後なら「元に戻す」で取り消せます。取り込みますか？`))return;
+  const base=Date.now().toString(36),ids=[];use.forEach((x,i)=>{const id=base+"i"+i;ids.push(id);pf.tx.push({id,sym:x.sym,side:"buy",qty:x.qty,price:x.price,date:I.date,acct:x.acct})});
+  pfSave();pfUndo={type:"import",ids};pfImp=null;drawPf(`CSVから${use.length}件を取り込みました。`);loadPf(false)}}
+
+/* スクショの文字（写真アプリでコピーした文字）を貼り付けて読む。読み取った値は表で確かめて直してから足す */
+const PASTE_STOP=new Set(["NISA","ETF","REIT","PTS","SBI","JPY","USD","NYSE","NASDAQ","AMEX","ADR","OK","NEW","TOP","ALL","PDF","CSV","IPO","MAX","MIN"]);
+function pasteCode(line){const x=line.normalize("NFKC");if(/\d[\/:]\d|\d[\/:]|[\/:]\d/.test(x)&&!/東証|名証|福証|札証|ＰＴＳ|PTS/.test(x))return null;
+ const m=/(?:^|[^\d,.])(\d{3}[0-9A-Z])(?![\d,.A-Z])/.exec(x);if(m&&!/[,]/.test(x.slice(Math.max(0,m.index),m.index+m[0].length+1))){const rest=x.replace(m[1],"").replace(/東証|名証|福証|札証|PTS|プライム|スタンダード|グロース|[\s・/()（）]+/g," ").trim();if(rest&&/[^\d\s,.%+\-円株]/.test(rest)||/東証|PTS/.test(x)||x.trim()===m[1])return{sym:m[1]+".T",name:rest}}
+ const u=/^\s*([A-Z]{1,5})(?:\s+(.*))?$/.exec(x);if(u&&!PASTE_STOP.has(u[1])&&(!u[2]||/[A-Za-z]/.test(u[2])))return{sym:u[1],name:(u[2]||"").trim()};return null}
+const pasteNum=s=>{const m=/([\d,]+(?:\.\d+)?)/.exec(String(s||"").normalize("NFKC"));return m?impNum(m[1]):null};
+function pasteParse(text){const lines=String(text||"").normalize("NFKC").split(/\r?\n/).map(l=>l.trim()).filter(Boolean);const out=[];
+ const idx=[];lines.forEach((l,i)=>{const c=pasteCode(l);if(c)idx.push({i,c})});
+ idx.forEach((e,k)=>{const blk=lines.slice(e.i,k+1<idx.length?idx[k+1].i:lines.length);let qty=null,price=null,acct=null;
+  for(let j=0;j<blk.length;j++){const l=blk[j];
+   if(qty===null){const m=/([\d,]+(?:\.\d+)?)\s*株/.exec(l);if(m)qty=impNum(m[1])}
+   if(price===null&&/取得単価|平均取得|取得価格|買付単価|平均単価/.test(l)){const after=l.replace(/.*?(取得単価|平均取得単価|平均取得|取得価格|買付単価|平均単価)/,"");price=pasteNum(after);if(price===null&&blk[j+1])price=pasteNum(blk[j+1])}
+   if(acct===null)acct=impAcct(l)}
+  out.push({sym:e.c.sym,name:e.c.name,qty,price,acct,off:false})});
+ return{lines:lines.length,rows:out}}
+function pasteTabular(text){const ls=String(text||"").split(/\r?\n/).filter(l=>l.trim());const tab=ls.filter(l=>l.split("\t").length>=3).length;return ls.length>=2&&tab>=2?ls.map(l=>l.split("\t").map(x=>x.trim())):null}
+function pasteCheck(r){const c=impCode(r.code);if(!c)return"銘柄コード";if(!ok(r.qty)||r.qty<=0)return"株数";if(ccyOf(c.sym)==="JPY"&&!Number.isInteger(r.qty))return"株数（整数）";if(!ok(r.price)||r.price<=0)return"買値";return""}
+function drawPfPaste(){const box=$("pfpaste");if(!box)return;const P=pfPaste;
+ let h=`<details ${P?"open":""}><summary style="min-height:44px;display:flex;align-items:center;font-weight:700">スクショの文字を貼り付けて読み込む</summary>
+ <ol class="hint" style="margin:4px 0 8px;padding-left:1.3em"><li>証券会社のアプリの保有銘柄の画面をスクショします。</li><li>写真アプリでそのスクショを開き、文字を長押しして「すべてを選択」→「コピー」。</li><li>下に貼り付けて「読み取る」を押します。</li></ol>
+ <p class="hint" style="margin:0 0 6px">画像も文字もこの端末の中だけで扱い、外へは送りません。読み取りはまちがえることがあるので、取り込む前に表で確かめて直してください。</p>
+ <textarea id="pfpt" rows="5" aria-label="貼り付ける文字" placeholder="ここに貼り付け" style="width:100%;border:1px solid var(--ctl);background:var(--card);border-radius:10px;padding:10px;font-size:16px">${esc(P&&P.text||"")}</textarea>
+ <button class="btn" id="pfpgo" style="width:100%">読み取る</button><div id="pfpst" class="status"></div>`;
+ if(P&&P.rows){const have=new Set(pf.tx.map(t=>t.sym));
+  if(!P.rows.length)h+=`<div class="note">⚠ 銘柄コードが見つかりませんでした（${P.lines}行を読みました）。コードが写っている画面か確かめてください。下の「行を足す」で手で入れることもできます。何も書き換えていません。</div>`;
+  else h+=`<p style="margin:10px 0 4px;font-weight:700">読み取った内容（${P.rows.length}件）</p><p class="hint" style="margin:0 0 6px">空いている欄や違う数字は直してください。株数と買値は「株」や「取得単価」の文字の近くから読んでいます。</p>`;
+  h+=P.rows.map((r,i)=>{const bad=pasteCheck(r),c=impCode(r.code),dup=c&&have.has(c.sym);return`<div class="card" style="margin:6px 0;padding:10px;${r.off?"opacity:.55":""}">
+   <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(c?short(c.sym):"コード未入力")} ${esc((r.name||(c?pfName(c.sym):"")).slice(0,16))}</b><label class="hint" style="display:flex;align-items:center;gap:6px;min-height:44px"><input type="checkbox" data-pfoff="${i}" ${r.off?"checked":""}>取り込まない</label></div>
+   <div class="row" style="gap:6px"><label class="fld" style="flex:1;margin:0"><span>コード</span><input data-pfe="${i}|code" value="${esc(r.code||"")}" autocomplete="off" autocapitalize="characters"></label>
+   <label class="fld" style="flex:1;margin:0"><span>株数</span><input data-pfe="${i}|qty" inputmode="decimal" value="${ok(r.qty)?r.qty:""}"></label>
+   <label class="fld" style="flex:1;margin:0"><span>買値（${c&&ccyOf(c.sym)==="USD"?"ドル":"円"}）</span><input data-pfe="${i}|price" inputmode="decimal" value="${ok(r.price)?r.price:""}"></label></div>
+   <label class="fld" style="margin:6px 0 0"><span>口座</span><select data-pfe="${i}|acct">${Object.entries(PF_ACCT).map(([k,l])=>`<option value="${k}" ${(r.acct||P.acct)===k?"selected":""}>${l}</option>`).join("")}</select></label>
+   ${!r.off&&bad?`<p style="margin:4px 0 0;color:var(--bad);font-weight:700">⚠ ${bad}を入れてください</p>`:""}${!r.off&&dup?`<p class="hint" style="margin:4px 0 0">⚠ この銘柄はすでに記録があります。取り込むと株数が二重になります。</p>`:""}</div>`}).join("");
+  const use=P.rows.filter(r=>!r.off),bad=use.filter(r=>pasteCheck(r));
+  h+=`<button class="btn" id="pfpadd" style="margin-top:4px">＋ 行を足す</button>
+  <label class="fld"><span>記録に入れる日付</span><input id="pfpd" type="date" max="${jstToday()}" value="${esc(P.date)}"></label>
+  <div class="row"><button class="btn" id="pfpok" ${use.length&&!bad.length?"":"disabled"}>この内容で取り込む（${use.length}件）</button><button class="btn" id="pfpx">やめる</button></div>
+  ${bad.length?`<p class="hint">⚠ のある行を直すか「取り込まない」にすると、取り込めます。</p>`:""}<p class="hint">「買った」記録として足します。手数料と税金は入りません。</p><div id="pfpst2" class="status"></div>`}
+ h+=`</details>`;box.innerHTML=h;
+ $("pfpt").oninput=e=>{if(pfPaste)pfPaste.text=e.target.value};
+ $("pfpgo").onclick=()=>{const t=$("pfpt").value;if(!t.trim())return status("pfpst","文字を貼り付けてから押してください。",true);
+  const tab=pasteTabular(t);if(tab){let hdr=0;for(let i=0;i<Math.min(tab.length,60);i++){if(tab[i].some(c=>IMP_GUESS.code.test(c))&&tab[i].some(c=>IMP_GUESS.qty.test(c))){hdr=i;break}}
+   const map={code:"",qty:"",price:"",acct:""};for(const k of Object.keys(map)){const i=tab[hdr].findIndex(c=>IMP_GUESS[k].test(c));if(i>=0)map[k]=i}
+   pfImp={rows:tab,enc:"貼り付け",name:"貼り付けた表",hdr,map,acct:"tokutei",date:jstToday(),skipDup:true,auto:true};pfPaste=null;drawPfImp();drawPfPaste();toast("表の形だったので、CSVと同じ画面で列を選べるようにしました。");$("pfimp").scrollIntoView({block:"start"});return}
+  const r=pasteParse(t);pfPaste={text:t,lines:r.lines,rows:r.rows.map(x=>({code:short(x.sym),name:x.name,qty:x.qty,price:x.price,acct:x.acct,off:false})),acct:"tokutei",date:jstToday()};drawPfPaste()};
+ if(!P||!P.rows)return;
+ for(const el of box.querySelectorAll("[data-pfe]")){const[i,k]=el.dataset.pfe.split("|");el.onchange=()=>{const r=P.rows[+i];if(k==="qty"||k==="price")r[k]=impNum(el.value);else r[k]=el.value;drawPfPaste()}}
+ for(const el of box.querySelectorAll("[data-pfoff]"))el.onchange=()=>{P.rows[+el.dataset.pfoff].off=el.checked;drawPfPaste()};
+ $("pfpadd").onclick=()=>{P.rows.push({code:"",name:"",qty:null,price:null,acct:null,off:false});drawPfPaste()};
+ $("pfpd").onchange=e=>{P.date=e.target.value};$("pfpx").onclick=()=>{pfPaste=null;drawPfPaste()};
+ $("pfpok").onclick=()=>{const use=P.rows.filter(r=>!r.off);if(!use.length||use.some(r=>pasteCheck(r)))return;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(P.date||"")||P.date>jstToday())return status("pfpst2","日付は今日までの日を選んでください。",true);
+  if(!confirm(`${use.length}件を「買った」記録として足します。すぐ後なら「元に戻す」で取り消せます。取り込みますか？`))return;
+  const base=Date.now().toString(36),ids=[];use.forEach((r,i)=>{const id=base+"p"+i;ids.push(id);pf.tx.push({id,sym:impCode(r.code).sym,side:"buy",qty:r.qty,price:r.price,date:P.date,acct:r.acct||P.acct})});
+  pfSave();pfUndo={type:"import",ids};pfPaste=null;drawPf(`スクショの文字から${use.length}件を取り込みました。`);loadPf(false)}}
 function pfExitForm(){for(const el of document.querySelectorAll('[id^="pfx-"]'))el.innerHTML="";const sym=pfExitOpen;if(!sym)return;const box=$("pfx-"+sym);if(!box)return;
  const c=pf.exit[sym]||{},ccy=ccyOf(sym),u=ccy==="JPY"?"円":"ドル";const {holds}=pfBuild(pf.tx);const hs=holds.filter(h=>h.sym===sym&&h.q>0),q=hs.reduce((a,h)=>a+h.q,0),avg=q?hs.reduce((a,h)=>a+h.cost,0)/q:null;
  box.innerHTML=`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:6px"><p class="hint" style="margin:0">入れたものだけを確かめます。空のままの項目は使いません。数字は自分で決めてください（例は目安ではありません）。</p>
