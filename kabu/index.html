@@ -1358,6 +1358,7 @@ function pasteParse(text){const lines=String(text||"").normalize("NFKC").split(/
  return{lines:lines.length,rows:out}}
 function pasteTabular(text){const ls=String(text||"").split(/\r?\n/).filter(l=>l.trim());const tab=ls.filter(l=>l.split("\t").length>=3).length;return ls.length>=2&&tab>=2?ls.map(l=>l.split("\t").map(x=>x.trim())):null}
 function pasteCheck(r){const c=impCode(r.code);if(!c)return"銘柄コード";if(!ok(r.qty)||r.qty<=0)return"株数";if(ccyOf(c.sym)==="JPY"&&!Number.isInteger(r.qty))return"株数（整数）";if(!ok(r.price)||r.price<=0)return"買値";return""}
+function pasteWarn(r,have){if(r.off)return"";const bad=pasteCheck(r),c=impCode(r.code);return(bad?`<p style="margin:4px 0 0;color:var(--bad);font-weight:700">⚠ ${bad}を入れてください</p>`:"")+(c&&have.has(c.sym)?`<p class="hint" style="margin:4px 0 0">⚠ この銘柄はすでに記録があります。取り込むと株数が二重になります。</p>`:"")}
 function drawPfPaste(){const box=$("pfpaste");if(!box)return;const P=pfPaste;
  let h=`<details ${P?"open":""}><summary style="min-height:44px;display:flex;align-items:center;font-weight:700">スクショの文字を貼り付けて読み込む</summary>
  <ol class="hint" style="margin:4px 0 8px;padding-left:1.3em"><li>証券会社のアプリの保有銘柄の画面をスクショします。</li><li>写真アプリでそのスクショを開き、文字を長押しして「すべてを選択」→「コピー」。</li><li>下に貼り付けて「読み取る」を押します。</li></ol>
@@ -1373,12 +1374,12 @@ function drawPfPaste(){const box=$("pfpaste");if(!box)return;const P=pfPaste;
    <label class="fld" style="flex:1;margin:0"><span>株数</span><input data-pfe="${i}|qty" inputmode="decimal" value="${ok(r.qty)?r.qty:""}"></label>
    <label class="fld" style="flex:1;margin:0"><span>買値（${c&&ccyOf(c.sym)==="USD"?"ドル":"円"}）</span><input data-pfe="${i}|price" inputmode="decimal" value="${ok(r.price)?r.price:""}"></label></div>
    <label class="fld" style="margin:6px 0 0"><span>口座</span><select data-pfe="${i}|acct">${Object.entries(PF_ACCT).map(([k,l])=>`<option value="${k}" ${(r.acct||P.acct)===k?"selected":""}>${l}</option>`).join("")}</select></label>
-   ${!r.off&&bad?`<p style="margin:4px 0 0;color:var(--bad);font-weight:700">⚠ ${bad}を入れてください</p>`:""}${!r.off&&dup?`<p class="hint" style="margin:4px 0 0">⚠ この銘柄はすでに記録があります。取り込むと株数が二重になります。</p>`:""}</div>`}).join("");
+   <div id="pfpw-${i}">${pasteWarn(r,have)}</div></div>`}).join("");
   const use=P.rows.filter(r=>!r.off),bad=use.filter(r=>pasteCheck(r));
   h+=`<button class="btn" id="pfpadd" style="margin-top:4px">＋ 行を足す</button>
   <label class="fld"><span>記録に入れる日付</span><input id="pfpd" type="date" max="${jstToday()}" value="${esc(P.date)}"></label>
   <div class="row"><button class="btn" id="pfpok" ${use.length&&!bad.length?"":"disabled"}>この内容で取り込む（${use.length}件）</button><button class="btn" id="pfpx">やめる</button></div>
-  ${bad.length?`<p class="hint">⚠ のある行を直すか「取り込まない」にすると、取り込めます。</p>`:""}<p class="hint">「買った」記録として足します。手数料と税金は入りません。</p><div id="pfpst2" class="status"></div>`}
+  <p class="hint" id="pfpbad" ${bad.length?"":"hidden"}>⚠ のある行を直すか「取り込まない」にすると、取り込めます。</p><p class="hint">「買った」記録として足します。手数料と税金は入りません。</p><div id="pfpst2" class="status"></div>`}
  h+=`</details>`;box.innerHTML=h;
  $("pfpt").oninput=e=>{if(pfPaste)pfPaste.text=e.target.value};
  $("pfpgo").onclick=()=>{const t=$("pfpt").value;if(!t.trim())return status("pfpst","文字を貼り付けてから押してください。",true);
@@ -1387,11 +1388,13 @@ function drawPfPaste(){const box=$("pfpaste");if(!box)return;const P=pfPaste;
    pfImp={rows:tab,enc:"貼り付け",name:"貼り付けた表",hdr,map,acct:"tokutei",date:jstToday(),skipDup:true,auto:true};pfPaste=null;drawPfImp();drawPfPaste();toast("表の形だったので、CSVと同じ画面で列を選べるようにしました。");$("pfimp").scrollIntoView({block:"start"});return}
   const r=pasteParse(t);pfPaste={text:t,lines:r.lines,rows:r.rows.map(x=>({code:short(x.sym),name:x.name,qty:x.qty,price:x.price,acct:x.acct,off:false})),acct:"tokutei",date:jstToday()};drawPfPaste()};
  if(!P||!P.rows)return;
- for(const el of box.querySelectorAll("[data-pfe]")){const[i,k]=el.dataset.pfe.split("|");el.onchange=()=>{const r=P.rows[+i];if(k==="qty"||k==="price")r[k]=impNum(el.value);else r[k]=el.value;drawPfPaste()}}
+ const have=new Set(pf.tx.map(t=>t.sym));const refresh=()=>{const use=P.rows.filter(r=>!r.off),bad=use.filter(r=>pasteCheck(r));const b=$("pfpok");if(b){b.disabled=!(use.length&&!bad.length);b.textContent=`この内容で取り込む（${use.length}件）`}const w=$("pfpbad");if(w)w.hidden=!bad.length;P.rows.forEach((r,i)=>{const e=$("pfpw-"+i);if(e)e.innerHTML=pasteWarn(r,have)})};
+ for(const el of box.querySelectorAll("[data-pfe]")){const[i,k]=el.dataset.pfe.split("|");const up=()=>{const r=P.rows[+i];if(k==="qty"||k==="price")r[k]=impNum(el.value);else r[k]=el.value;refresh()};el.oninput=up;el.onchange=up}
  for(const el of box.querySelectorAll("[data-pfoff]"))el.onchange=()=>{P.rows[+el.dataset.pfoff].off=el.checked;drawPfPaste()};
  $("pfpadd").onclick=()=>{P.rows.push({code:"",name:"",qty:null,price:null,acct:null,off:false});drawPfPaste()};
  $("pfpd").onchange=e=>{P.date=e.target.value};$("pfpx").onclick=()=>{pfPaste=null;drawPfPaste()};
- $("pfpok").onclick=()=>{const use=P.rows.filter(r=>!r.off);if(!use.length||use.some(r=>pasteCheck(r)))return;
+ $("pfpok").onclick=()=>{for(const el of box.querySelectorAll("[data-pfe]")){const[i,k]=el.dataset.pfe.split("|");const r=P.rows[+i];if(k==="qty"||k==="price")r[k]=impNum(el.value);else r[k]=el.value}
+  const use=P.rows.filter(r=>!r.off);if(!use.length||use.some(r=>pasteCheck(r))){refresh();return}
   if(!/^\d{4}-\d{2}-\d{2}$/.test(P.date||"")||P.date>jstToday())return status("pfpst2","日付は今日までの日を選んでください。",true);
   if(!confirm(`${use.length}件を「買った」記録として足します。すぐ後なら「元に戻す」で取り消せます。取り込みますか？`))return;
   const base=Date.now().toString(36),ids=[];use.forEach((r,i)=>{const id=base+"p"+i;ids.push(id);pf.tx.push({id,sym:impCode(r.code).sym,side:"buy",qty:r.qty,price:r.price,date:P.date,acct:r.acct||P.acct})});
