@@ -689,9 +689,10 @@ function drawEtf(){const out=$("fout");if(!out)return;const R=etfRes,f=etfF;
   if(etfSizeUnknown(x))warn.push("純資産か売買代金が分からない");
   if(x.ma_bad)warn.push("200日平均のデータがおかしいため値段の位置は使っていない");
   if(x.per_bad)warn.push("PERのデータがおかしいため使っていない");
+  if(f.kind!=="stock"&&num(x.dist_yield)>8)warn.push("利回りが高すぎてデータの誤りの可能性がある");
   const line=f.kind==="stock"?`PER ${ok(num(x.per))?num(x.per).toFixed(1)+"倍":"–"}・PBR ${ok(num(x.pbr))?num(x.pbr).toFixed(2)+"倍":"–"}・利回り ${num(x.dist_yield)===0?"分配なし（点に入れない）":pc(num(x.dist_yield),2)}・200日平均と ${pc(num(x.ma200_gap),1,true)}`
-   :`${esc(ETF_KIND[x.kind]||"")}・200日平均と ${pc(x.gap,1,true)}・利回り ${pc(num(x.dist_yield),2)}`;
-  return`<button class="stock" data-open="${esc(x.symbol)}"><div><div class="nm">${esc(x.name)}</div><div class="cd">${esc(short(x.symbol))}・ETF・${esc(d)}${x.sector?"・"+esc(x.sector):""}</div></div>
+   :`${esc(ETF_KIND[x.kind]||"")}・200日平均と ${pc(x.gap,1,true)}・利回り ${num(x.dist_yield)===0?"分配なし":pc(num(x.dist_yield),2)}（表示だけ）`;
+  return`<button class="stock" data-open="${esc(x.symbol)}"><div><div class="nm">${esc(x.name)}</div><div class="cd">${esc(short(x.symbol))}・ETF${f.kind==="stock"?`・${esc(d)}${x.sector?"・"+esc(x.sector):""}`:""}</div></div>
   <div><div class="pr">${fp(num(x.price),"JPY")}</div></div>
   <div class="mini"><span class="badge etf">ETF</span>${f.kind==="stock"?`<span class="etfsc">割安点 ${x.score}点（${x.n}指標）</span>`:`<span class="etfsc">値段の位置のみ</span>`}</div>
   <div class="hint" style="grid-column:1/-1;margin-top:4px">${line}<br>純資産 ${yen(num(x.net_assets))}・売買代金 ${yen(num(x.turnover))}／日${x.ix?`<br>連動する指数：<b style="color:var(--ink)">${esc(x.ix.label)}</b>${sib.length?`（同じ指数のETFがほかに${sib.length}本：${sib.slice(0,4).map(y=>esc(short(y.symbol))).join("、")}${sib.length>4?"など":""}）`:""}`:""}${warn.length?`<br><span class="bad">⚠ ${esc(warn.join("・"))}</span>`:""}</div></button>`};
