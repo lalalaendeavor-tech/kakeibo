@@ -801,10 +801,10 @@ function drawCax(msg,err){const box=$("caxBox");if(!box)return;const st=caxStore
   $("cwipe").onclick=()=>{if(!confirm("自分の評価軸をすべて消します。元に戻せません。ウォッチリストと設定は残ります。消しますか？"))return;caxWipe();drawCax("自分の軸を消しました。新しい合言葉で作り直せます。");redrawAll()};
   if(msg)status("cst2",msg,err);return}
  // 開いている
- const list=cax.map((a,i)=>{const m=cmet(a.k);return`<div class="lst"><div class="nm">${esc(a.name)}<div class="hint" style="font-weight:400">${esc(m?m.l:"")}・${a.dir==="high"?"高いほど良い":"低いほど良い"}<br>日本株 ${a.t.JP.join(" / ")}　米国株 ${a.t.US.join(" / ")}${m&&m.u?" "+m.u:""}</div></div>
-  <button class="ib" data-cup="${i}" ${i===0?"disabled":""} aria-label="${esc(a.name)}を上へ">↑</button><button class="ib" data-cdn="${i}" ${i===cax.length-1?"disabled":""} aria-label="${esc(a.name)}を下へ">↓</button><button class="btn" data-ced="${i}">直す</button><button class="btn danger" data-cdel="${i}">消す</button></div>`}).join("");
+ const list=cax.map((a,i)=>{const m=cmet(a.k);return`<div class="lst sortit" data-key="${i}"><span class="grip" aria-hidden="true">⋮⋮</span><div class="nm">${esc(a.name)}<div class="hint" style="font-weight:400">${esc(m?m.l:"")}・${a.dir==="high"?"高いほど良い":"低いほど良い"}<br>日本株 ${a.t.JP.join(" / ")}　米国株 ${a.t.US.join(" / ")}${m&&m.u?" "+m.u:""}</div></div>
+  <button class="btn" data-ced="${i}">直す</button><button class="btn danger" data-cdel="${i}">消す</button></div>`}).join("");
  box.innerHTML=`<p style="margin-top:0">🔓 開いています。点は銘柄の詳細、ウォッチリスト、割安株、比較、ヒートマップに「自分の点」として出ます。</p>
-  ${cax.length?`<div>${list}</div>`:`<p class="hint">まだ軸がありません。</p>`}
+  ${cax.length?`${cax.length>1?`<p class="hint" style="margin:0 0 4px">行を長押しすると持ち上がり、上下に動かして順番を変えられます。銘柄の詳細の「自分の軸」の行でも同じです。</p>`:""}<div id="caxSet">${list}</div>`:`<p class="hint">まだ軸がありません。</p>`}
   <div id="cform"></div>
   ${cax.length<CAX_MAX?`<button class="btn" id="cadd" style="width:100%;margin-top:8px">＋ 軸を足す</button>`:`<p class="hint">軸は${CAX_MAX}つまでです。</p>`}
   <div id="cst2" class="status"></div>
@@ -812,7 +812,7 @@ function drawCax(msg,err){const box=$("caxBox");if(!box)return;const st=caxStore
   <details style="margin-top:8px"><summary>自分の軸をすべて消す</summary><p class="hint">自分の評価軸と合言葉の設定を消します。ウォッチリストと設定は残ります。</p><button class="btn danger" id="cwipe" style="width:100%">自分の軸をすべて消す</button></details>`;
  if(msg)status("cst2",msg,err);
  if(caxUndo){const s2=$("cst2");s2.innerHTML+=` <button class="btn" id="cundo">元に戻す</button>`;$("cundo").onclick=async()=>{cax.splice(caxUndo.i,0,caxUndo.a);caxUndo=null;await caxSave();drawCax("元に戻しました。");redrawAll()}}
- for(const b of box.querySelectorAll("[data-cup],[data-cdn]"))b.onclick=()=>{const i=+(b.dataset.cup??b.dataset.cdn),j=i+(b.dataset.cup!==undefined?-1:1);if(j<0||j>=cax.length)return;const keys=cax.map((_,k)=>String(k));[keys[i],keys[j]]=[keys[j],keys[i]];setCaxOrder(keys,cax.slice())};
+ sortable($("caxSet"),"y",(after,before,cancel)=>{if(cancel||!caxOn()){drawCax();return}setCaxOrder(after,cax.slice())});
  for(const b of box.querySelectorAll("[data-ced]"))b.onclick=()=>{caxEdit=+b.dataset.ced;axisForm()};
  for(const b of box.querySelectorAll("[data-cdel]"))b.onclick=async()=>{const i=+b.dataset.cdel;caxUndo={i,a:cax[i]};cax.splice(i,1);await caxSave();drawCax(`「${caxUndo.a.name}」を消しました。`);redrawAll()};
  if($("cadd"))$("cadd").onclick=()=>{caxEdit=-1;axisForm()};
@@ -897,24 +897,17 @@ function renderTabs(){$("tabs").innerHTML=tabOrder.map(v=>`<button data-v="${v}"
  for(const b of $("tabs").querySelectorAll("button"))b.onclick=()=>{if(view==="detail")history.replaceState(null,"");go(b.dataset.v)}}
 function drawDisplay(msg){const box=$("dispBox");if(!box)return;
  box.innerHTML=`<p style="margin:0 0 6px;font-weight:700">表示のモード</p><div class="seg" id="thm">${[["auto","自動"],["light","ホワイト"],["dark","ダーク"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${theme===k}">${l}</button>`).join("")}</div>
- <p class="hint" style="margin:4px 0 0">自動はiPhoneの「外観モード」（ライト／ダーク）に合わせます。選んだモードは開き直しても残ります。</p><p style="margin:16px 0 2px;font-weight:700">下のタブの並び</p><p class="hint" style="margin:0 0 4px">↑↓で1つずつ動かします。押し間違えても、もう一度押せば戻せます。</p>
- <div>${tabOrder.map((v,i)=>`<div class="lst"><div class="nm">${i+1}. ${TAB_DEF[v]}${v==="guide"?"（用語と点数）":""}</div><button class="ib" data-up="${i}" ${i===0?"disabled":""} aria-label="${TAB_DEF[v]}を左へ">↑</button><button class="ib" data-dn="${i}" ${i===tabOrder.length-1?"disabled":""} aria-label="${TAB_DEF[v]}を右へ">↓</button></div>`).join("")}</div>
- <div class="row" style="margin-top:8px"><button class="btn" id="tabrst">はじめの並びに戻す</button>${tabUndo?`<button class="btn" id="tabundo">元に戻す</button>`:""}</div>
- <p style="margin:18px 0 2px;font-weight:700">評価軸の並び</p><p class="hint" style="margin:0 0 4px">銘柄の詳細・ウォッチリストの棒・比較・ヒートマップ・並べ替え・「用語と点数」の順番がそろって変わります。点数とランクは変わりません。</p>
- <div>${axOrder.map((ax,i)=>`<div class="lst"><div class="nm">${i+1}. ${AX[ax]}</div><button class="ib" data-aup="${i}" ${i===0?"disabled":""} aria-label="${AX[ax]}を上へ">↑</button><button class="ib" data-adn="${i}" ${i===4?"disabled":""} aria-label="${AX[ax]}を下へ">↓</button></div>`).join("")}</div>
- <div class="row" style="margin-top:8px"><button class="btn" id="axrst">評価軸をはじめの並びに戻す</button></div>
- <p class="hint" style="margin:8px 0 0">下のタブと、銘柄の詳細の評価軸は、長押しして持ち上げても動かせます。</p><div id="dst" class="status"></div>`;
+ <p class="hint" style="margin:4px 0 0">自動はiPhoneの「外観モード」（ライト／ダーク）に合わせます。選んだモードは開き直しても残ります。</p><p style="margin:16px 0 2px;font-weight:700">並べ替え</p>
+ <ul style="margin:2px 0 6px;padding-left:1.2em;font-size:14px"><li><b>下のタブ</b>：タブを0.5秒ほど押したままにすると持ち上がります。左右に動かして指を離すと決まります。</li>
+ <li><b>評価軸</b>：銘柄の詳細の「5つの評価」の行を長押しして、上下に動かします。ウォッチリストの棒・比較・ヒートマップ・並べ替え・「用語と点数」も同じ順になります。点数とランクは変わりません。</li>
+ <li>並べ替えたあとに出るお知らせの「元に戻す」で、前の並びに戻せます。</li></ul>
+ <p class="hint" style="margin:0 0 4px">今の並び　タブ：${tabOrder.map(v=>TAB_DEF[v]).join("・")}　評価軸：${axOrder.map(i=>AX[i]).join("・")}</p>
+ <div class="row" style="margin-top:8px"><button class="btn" id="tabrst">タブをはじめの並びに戻す</button><button class="btn" id="axrst">評価軸をはじめの並びに戻す</button></div>
+ <p class="hint" style="margin:6px 0 0">間違えて動かしたときは、ここではじめの並びに戻せます。</p><div id="dst" class="status"></div>`;
  if(msg)status("dst",msg);
  for(const b of $("thm").querySelectorAll("button"))b.onclick=()=>{theme=b.dataset.k;S.set("theme",theme);applyTheme();drawDisplay()};
- const mv=(i,d)=>{const j=i+d;if(j<0||j>=tabOrder.length)return;tabUndo=null;[tabOrder[i],tabOrder[j]]=[tabOrder[j],tabOrder[i]];S.set("tabOrder",tabOrder);renderTabs();drawDisplay();const btn=$("dispBox").querySelector(`[data-${d<0?"up":"dn"}="${j}"]`)||$("dispBox").querySelector(`[data-${d<0?"dn":"up"}="${j}"]`);if(btn)btn.focus()};
- for(const b of box.querySelectorAll("[data-up]"))b.onclick=()=>mv(+b.dataset.up,-1);
- for(const b of box.querySelectorAll("[data-dn]"))b.onclick=()=>mv(+b.dataset.dn,1);
- const amv=(i,d)=>{const j=i+d;if(j<0||j>4)return;const prev=axOrder.slice(),v=axOrder.slice();[v[i],v[j]]=[v[j],v[i]];setAxOrder(v,prev);const b=$("dispBox").querySelector(`[data-${d<0?"aup":"adn"}="${j}"]`)||$("dispBox").querySelector(`[data-${d<0?"adn":"aup"}="${j}"]`);if(b)b.focus()};
- for(const b of box.querySelectorAll("[data-aup]"))b.onclick=()=>amv(+b.dataset.aup,-1);
- for(const b of box.querySelectorAll("[data-adn]"))b.onclick=()=>amv(+b.dataset.adn,1);
  $("axrst").onclick=()=>{if(axOrder.join()==="0,1,2,3,4")return status("dst","評価軸はすでにはじめの並びです。");setAxOrder([0,1,2,3,4],axOrder.slice())};
- $("tabrst").onclick=()=>{if(tabOrder.join()===TAB_DEFAULT.join())return status("dst","すでにはじめの並びです。");tabUndo=tabOrder.slice();tabOrder=TAB_DEFAULT.slice();S.set("tabOrder",tabOrder);renderTabs();drawDisplay("はじめの並びに戻しました。")};
- if($("tabundo"))$("tabundo").onclick=()=>{tabOrder=tabUndo;tabUndo=null;S.set("tabOrder",tabOrder);renderTabs();drawDisplay("前の並びに戻しました。")}}
+ $("tabrst").onclick=()=>{if(tabOrder.join()===TAB_DEFAULT.join())return status("dst","タブはすでにはじめの並びです。");tabUndo=null;setTabOrder(TAB_DEFAULT.slice(),tabOrder.slice())}}
 
 /* ================= 自分のデータ（個人ごとの管理） ================= */
 const APP_URL="https://lalalaendeavor-tech.github.io/kakeibo/kabu/";
