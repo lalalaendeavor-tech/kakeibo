@@ -254,6 +254,7 @@ function renderHome(){setTitle("株価判定");$("refresh").hidden=false;
  $("main").innerHTML=`<div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
  <input id="q" type="search" placeholder="社名かコード（トヨタ、7203、AAPL）" autocomplete="off" enterkeyhint="search" aria-label="銘柄を検索"></div>
  <div id="sugg" class="sugg"></div>
+ <div id="pfhome"></div>
  <h2 style="margin:14px 4px 6px">ウォッチリスト</h2>
  <div class="seg" id="hmode" style="margin:0 2px 6px">${[["list","リスト"],["heat","ヒートマップ"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${homeMode===k}">${l}</button>`).join("")}</div>
  <div id="pfalert"></div><div id="hst" class="status"></div><div id="wlist"></div>
@@ -262,7 +263,7 @@ function renderHome(){setTitle("株価判定");$("refresh").hidden=false;
  q.addEventListener("input",()=>{clearTimeout(suggTimer);suggTimer=setTimeout(()=>suggest(q.value),280)});
  q.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const v=q.value.trim();if(v&&looksCode(v))openDetail(norm(v));else suggest(v)}});
  for(const b of $("hmode").querySelectorAll("button"))b.onclick=()=>{homeMode=b.dataset.k;S.set("homeMode",homeMode);for(const x of $("hmode").querySelectorAll("button"))x.setAttribute("aria-pressed",x.dataset.k===homeMode);drawWatch()};
- drawWatch();loadWatch(false)}
+ pfHomeLine();drawWatch();loadWatch(false)}
 async function suggest(v){const box=$("sugg");if(!box)return;v=v.trim();if(!v){box.innerHTML="";return}
  let html="";if(looksCode(v)){const t=norm(v);html+=`<button data-open="${esc(t)}"><b>${esc(short(t))}</b><span>このコードで判定する</span></button>`}
  box.innerHTML=html+`<button disabled><span class="hint"><span class="spin"></span>検索中…</span></button>`;
@@ -1332,9 +1333,21 @@ function drawPfBud(){const box=$("pfbud");if(!box)return;const B=pf.budget;
   if(n!==null&&(n<0||n>50))return status("pbst","「近い」の幅は0から50%の間で入れてください。0なら「近い」は出しません。",true);
   pfUndo={type:"budget",b:{...B}};pf.budget={total:t,cap:c,near:n};pfSave();drawPf("予算を保存しました。")}}
 /* ホームに出す短い知らせ（前に取った株価で判定） */
-function pfHomeLine(){const el=$("pfalert");if(!el)return;const {holds}=pfBuild(pf.tx);if(!holds.some(h=>h.q>0)){el.innerHTML="";return}
- const sm=pfSum(holds,pfFx(),pf.budget),al=pfAlerts(sm),hit=new Set(al.filter(a=>a.lv==="hit").map(a=>a.sym));
- el.innerHTML=hit.size?`<button class="btn" id="pfgo" style="width:100%;margin:8px 0 0;text-align:start">● 決めた売る条件に届いた持ち株が ${hit.size} 銘柄あります　›</button>`:"";if($("pfgo"))$("pfgo").onclick=()=>go("pf")}
+function pfHomeLine(){const el=$("pfalert"),box=$("pfhome");const {holds}=pfBuild(pf.tx);
+ if(!holds.some(h=>h.q>0)){if(el)el.innerHTML="";if(box)box.innerHTML="";return}
+ const fx=pfFx(),sm=pfSum(holds,fx,pf.budget),al=pfAlerts(sm),hit=new Set(al.filter(a=>a.lv==="hit").map(a=>a.sym)),near=new Set(al.filter(a=>a.lv==="near").map(a=>a.sym));
+ if(el){el.innerHTML=hit.size?`<button class="btn" id="pfgo" style="width:100%;margin:8px 0 0;text-align:start">● 決めた売る条件に届いた持ち株が ${hit.size} 銘柄あります　›</button>`:"";if($("pfgo"))$("pfgo").onclick=()=>go("pf")}
+ if(!box)return;const list=[...sm.syms].sort((a,b)=>(b.valJ||b.costJ||0)-(a.valJ||a.costJ||0)||short(a.sym).localeCompare(short(b.sym)));
+ let tot="";if(!sm.noFx){const base=sm.usedJ-sm.syms.filter(x=>x.miss).reduce((a,x)=>a+x.costJ,0);tot=`<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline;margin:0 2px 6px"><span class="hint">合計の評価額 <b style="color:var(--ink);font-size:16px">${mf(sm.valJ,"JPY")}</b></span><span class="${plCls(sm.plJ)}" style="font-weight:800">${mf(sm.plJ,"JPY",true)}${base>0?`（${pcs(sm.plJ/base*100)}）`:""}</span></div>`}
+ else tot=`<p class="hint" style="margin:0 2px 6px">為替が取れていないため、円とドルを合わせた合計は出していません。</p>`;
+ box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;margin:14px 4px 6px"><h2 style="margin:0">持ち株（${list.length}）</h2><button class="btn" id="pfhmore" style="min-height:44px">持ち株タブで見る ›</button></div>${tot}
+ <div class="card" style="padding:4px 12px">${list.map((x,i)=>`<button data-pfh="${esc(x.sym)}" style="display:block;width:100%;text-align:start;background:none;border:0;${i?"border-top:1px solid var(--line);":""}padding:10px 0;min-height:56px;color:inherit;font:inherit;cursor:pointer" aria-label="${esc(pfName(x.sym))}の持ち株を開く">
+  <span style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:16px">${esc(pfName(x.sym))}</b><b>${x.miss?"株価なし":mf(x.val,x.ccy)}</b></span>
+  <span style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline;margin-top:2px"><span class="hint">${esc(short(x.sym))}・${mq(x.q)}・今 ${ok(x.px)?fp(x.px,x.ccy):"–"}</span><span class="${plCls(x.pl)}" style="font-weight:800">${x.pl===null?"–":mf(x.pl,x.ccy,true)+"（"+pcs(x.plPct)+"）"}</span></span>
+  ${hit.has(x.sym)?`<span class="tag" style="background:var(--ink);color:var(--bg);margin-top:4px">● 売る条件に届いた</span>`:near.has(x.sym)?`<span class="tag" style="margin-top:4px">○ 売る条件に近い</span>`:""}</button>`).join("")}</div>
+ <p class="hint" style="margin:4px 4px 0">株数と損益は持ち株タブの記録から出しています。押すとその銘柄の記録・売る条件・日記を開きます。${pf.hide?"金額と株数は隠しています。":""}</p>`;
+ $("pfhmore").onclick=()=>go("pf");
+ for(const b of box.querySelectorAll("[data-pfh]"))b.onclick=()=>{const sym=b.dataset.pfh;pfOpen[sym]=true;go("pf");setTimeout(()=>{const d=document.querySelector(`[data-pfo="${CSS.escape(sym)}"]`);if(d)d.scrollIntoView({block:"start"})},60)}}
 
 /* ================= 画面切り替え ================= */
 let lastTab="home";
