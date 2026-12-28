@@ -217,20 +217,21 @@ function etfEval(D,price,cur){const E=D.etf||{},k=E.kind||null,fx=cur==="JPY"?1:
  if(!k){o.reason="ETFの詳しいデータをまだ読み込んでいません。銘柄を開くと読み込み、点をつけます。";return o}
  const scored=["stock","bond","reit","commod"].includes(k);
  const add=(label,val,s,why)=>o.items.push({label,val,s:scored?s:null,why});
- const per=num(E.per),pbr=num(E.pbr),dy=num(E.dist_yield),na=num(E.net_assets),to=num(E.turnover),gap=num(E.ma200_gap);
+ const per=num(E.per),pbr=num(E.pbr),dy=num(E.dist_yield),dyTxt=E.dist_count===0&&!(dy>0)?"直近1年は分配なし":ok(dy)?pc(dy,2):"–",na=num(E.net_assets),to=num(E.turnover),gap=num(E.ma200_gap);
  if(k==="stock"){const th=E.region==="JP"?TH.JP:E.region?TH.US:null;
   if(!th)add("割安性（PER・PBR）","組み入れ先の国が分からず比べられません",null,"");
   else{const ss=[ok(per)&&per>0?sc(per,th.per,true):null,ok(pbr)&&pbr>0?sc(pbr,th.pbr,true):null].filter(ok);
    add("割安性（PER・PBR）",`PER ${ok(per)?per.toFixed(1)+"倍":"–"}・PBR ${ok(pbr)?pbr.toFixed(2)+"倍":"–"}`,ss.length?Math.round(ss.reduce((a,b)=>a+b,0)/ss.length):null,`組み入れ銘柄の平均。${E.region==="JP"?"日本株":"米国株"}の物差しで比べています。${E.pbr_note?E.pbr_note+"。":""}`)}
-  add("分配金利回り",ok(dy)?pc(dy,2):"–",ok(dy)?sc(dy,(E.region==="JP"?TH.JP:TH.US).div):null,`直近1年の分配金${ok(num(E.dist_12m))?`（${fp(num(E.dist_12m),cur)}・${E.dist_count}回）`:""}÷今の価格。${E.dist_note||""}`)}
- else add("分配金利回り（点には入れません）",ok(dy)?pc(dy,2):"–",null,k==="stock"?"":"株式以外のETFは、利回りだけで割安とは言えないため点に入れません。");
+  add("分配金利回り",dyTxt,ok(dy)?sc(dy,(E.region==="JP"?TH.JP:TH.US).div):null,`直近1年の分配金${ok(num(E.dist_12m))?`（${fp(num(E.dist_12m),cur)}・${E.dist_count}回）`:""}÷今の価格。${E.dist_note||""}`)}
+ else add("分配金利回り（点には入れません）",dyTxt,null,k==="stock"?"":"株式以外のETFは、利回りだけで割安とは言えないため点に入れません。");
  add("純資産総額（規模）",ok(na)?fb(na,cur):"–",ok(na)&&fx?bandUp(na*fx,ETF_TH.na):null,"大きいほど、繰上償還（運用が途中で終わること）のおそれが小さく、運用も安定しやすい目安です。");
  add("1日の売買代金（売り買いのしやすさ）",ok(to)?fb(to,cur)+"／日":"–",ok(to)&&fx?bandUp(to*fx,ETF_TH.to):null,"平均の出来高×今の価格。多いほど、思った値段で売り買いしやすい目安です。");
  add("200日平均との差（今の値段の位置）",ok(gap)?pc(gap,1,true):"–",ok(gap)?(gap<=ETF_TH.ma[0]?20:gap<=ETF_TH.ma[1]?16:gap<=ETF_TH.ma[2]?12:gap<=ETF_TH.ma[3]?8:4):null,"過去200日の平均の値段より安いほど点が高くなります。中身の価値ではなく、値段の位置だけの目安です。");
  if(!scored){o.reason=ETF_NOSCORE[k];return o}
  const got=o.items.filter(x=>ok(x.s));o.n=got.length;
  if(o.n<ETF_MIN){o.reason=`点に使える指標が${o.n}つしか取れなかったため、点をつけていません（${ETF_MIN}つ以上で点をつけます）。`;return o}
- o.score=Math.round(got.reduce((a,b)=>a+b.s,0)/(20*o.n)*100);return o}
+ o.score=Math.round(got.reduce((a,b)=>a+b.s,0)/(20*o.n)*100);
+ if(k!=="stock")o.note="株式以外のETFは中身が割安かどうかを測れないため、この点は「規模・売り買いのしやすさ・今の値段の位置」だけの目安です。点が高くても、値上がりしやすいという意味ではありません。";return o}
 const etfLine=r=>r.ev.score!==null?`ETF評価 ${r.ev.score}点（${r.ev.n}指標）`:"ETF評価なし";
 function analyze(tk,D){
  const pq=priceOf(tk,D),price=num(pq.price);if(!ok(price)||price<=0)return null;
@@ -428,7 +429,7 @@ function drawEtfDetail(tk,r,c,errMsg){const D=r.D,E=D.etf||{},ev=r.ev,inWl=wl.in
  <div class="card">
   <div class="score"><div class="num" style="color:var(--ink)">${ev.score??"–"}</div><div><span class="badge etf" style="font-size:16px;height:30px">ETF</span><div style="font-weight:700;margin-top:4px">${ev.score!==null?`ETF評価（${ev.n}指標で100点満点）`:"ETF評価なし"}</div><div class="hint">株の総合点・ランクとは別の物差しです。比べたり並べたりはしません。</div></div></div>
   ${ev.score!==null?`<div class="meter"><span style="background:var(--line);width:100%"></span><i style="left:calc(${ev.score}% - 1px)"></i></div>`:""}
-  ${ev.reason?`<div class="warn">${esc(ev.reason)}</div>`:""}
+  ${ev.reason?`<div class="warn">${esc(ev.reason)}</div>`:""}${ev.note?`<div class="warn">${esc(ev.note)}</div>`:""}
   <p class="hint" style="margin:8px 0 0">種類：${esc(ev.kindL)}${ev.why?`（${esc(ev.why)}）`:""}</p>
  </div>
  <h2>ETFの評価に使う指標（各20点）</h2>
