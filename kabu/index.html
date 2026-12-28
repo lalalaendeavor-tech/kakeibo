@@ -368,7 +368,7 @@ function drawDetail(tk,errMsg){const c=db[tk];if(!c||!c.d)return;const r=analyze
  ${r.dcfP!==null?`<div class="card"><details><summary>DCFの感応度（割引率×成長率）</summary><p class="hint">前提を上下させたときの理論株価と、今の株価との差。</p>${sens(r)}</details></div>`:""}
  <p class="hint" style="margin:10px 4px">指標は ${ago(Date.now()-c.at)}に取得。データはYahoo Finance（非公式の公開データ）。投資判断の参考で、売買を勧めるものではありません。</p>`;
 bindDetailSort();
- $("topf").onclick=()=>{const has=pfBuild(pf.tx).holds.some(h=>h.sym===tk&&h.q>0);if(has){pfOpen[tk]=true}else{pfForm.sym=tk;pfForm.side="buy"}history.replaceState(null,"");go("pf");setTimeout(()=>{const el=has?document.querySelector(`[data-pfo="${CSS.escape(tk)}"]`):$("pfadd");if(el)el.scrollIntoView({block:"start"})},50)};
+ $("topf").onclick=()=>{const has=pfBuild(pf.tx).holds.some(h=>h.sym===tk&&h.q>0);if(has){pfOpen[tk]=true}else{pfForm.sym=tk;pfForm.side="buy"}history.replaceState(null,"");go("pf");setTimeout(()=>{const el=has?document.querySelector(`[data-pfo="${CSS.escape(tk)}"]`):$("pfaddbox");if(el)el.scrollIntoView({block:"start"})},50)};
  $("star").onclick=()=>{if(wl.includes(tk))wl=wl.filter(x=>x!==tk);else wl.push(tk);S.set("wl",wl);saveDb();drawDetail(tk)}}
 
 /* ================= 割安株を探す ================= */
@@ -1008,7 +1008,7 @@ function pfLoad(){const d={v:1,budget:{total:null,cap:null,near:5},tx:[],exit:{}
  const o={v:1,budget:B,tx:Array.isArray(v.tx)?v.tx.filter(t=>t&&typeof t.sym==="string"&&ok(t.qty)&&t.qty>0&&ok(t.price)&&t.price>0):[],exit:v.exit&&typeof v.exit==="object"?v.exit:{},memo:v.memo&&typeof v.memo==="object"?v.memo:{},sort:PF_SORT[v.sort]?v.sort:"val",hide:!!v.hide};
  for(const[s,c]of Object.entries(o.exit))for(const[k,kind]of[["why","買った理由"],["sell","売る条件"]])if(c&&c[k]){(o.memo[s]=o.memo[s]||[]).push({id:k+Date.now().toString(36),d:jstToday(),k:kind,t:String(c[k])});delete c[k]}
  return o}
-let pf=pfLoad(),pfMsg=null,pfUndo=null,pfOpen={},pfExitOpen=null,pfForm={side:"buy",acct:"nisa"},pfCalcSt={sym:"",unit:100,price:"",amt:""},pfLoading=false,pfDia={flt:"all",days:10,tx:true,edit:null,draft:null};
+let pf=pfLoad(),pfMsg=null,pfUndo=null,pfOpen={},pfExitOpen=null,pfForm={side:"buy",acct:"nisa"},pfCalcSt={sym:"",unit:100,price:"",amt:""},pfLoading=false,pfAddOpen=null,pfDia={flt:"all",days:10,tx:true,edit:null,draft:null};
 const pfSave=()=>S.set("pf",pf);
 const ccyOf=sym=>mktOf(sym)==="JP"?"JPY":"USD";
 const fq=q=>ok(q)?q.toLocaleString("ja-JP",{maximumFractionDigits:4}):"–";
@@ -1107,12 +1107,13 @@ async function loadPf(force){if(pfLoading)return;pfLoading=true;
 function pfUndoBtn(){return pfUndo?` <button class="btn" id="pfundo">元に戻す</button>`:""}
 function drawPf(msg,err){const out=$("pfout");if(!out)return;if(msg){pfMsg={t:msg,err,at:Date.now()};if(!err)toast(msg)}else if(pfMsg&&Date.now()-pfMsg.at<20000){msg=pfMsg.t;err=pfMsg.err}else pfMsg=null;const fx=pfFx(),B=pf.budget,{holds,errs}=pfBuild(pf.tx),sm=pfSum(holds,fx,B),al=pfAlerts(sm),hit=al.filter(a=>a.lv==="hit"),nr=al.filter(a=>a.lv==="near");
  const fxLine=sm.hasUS||pfCalcSt.sym&&ccyOf(pfCalcSt.sym)==="USD"?(fx?`<p class="hint" style="margin:6px 0 0">米国株は 1ドル＝${fx.rate.toFixed(3)}円（Yahoo Financeの値、${esc(fx.time||"時刻不明")}）で円に直しています。買ったときの為替ではありません。</p>`:`<p class="hint" style="margin:6px 0 0;color:var(--bad);font-weight:700">⚠ 為替（ドル円）が取れていないため、円とドルを合わせた合計は出していません。</p>`):"";
- let h=`<div id="pfmsg" class="status"></div>`;
+ if(pfAddOpen===null)pfAddOpen=!sm.syms.length;if(pfForm.sym&&!pf.tx.some(t=>t.sym===pfForm.sym))pfAddOpen=true;
+ let h=`<div id="pfmsg" class="status"></div><details class="card" id="pfaddbox" style="padding:0" ${pfAddOpen?"open":""}><summary style="display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:0 16px;font-weight:800;font-size:17px;cursor:pointer"><span>＋ 記録を足す（買った・売った）</span><span class="hint" style="font-weight:400">${pfAddOpen?"閉じる":"開く"}</span></summary><div id="pfadd" style="padding:0 16px 14px"></div></details>`;
  if(errs.length)h+=`<div class="note">${errs.map(e=>"⚠ "+esc(e.msg)).join("<br>")}</div>`;
  if(hit.length||nr.length)h+=`<h2>決めた条件</h2><div class="card">${hit.map(a=>`<p style="margin:0 0 8px"><span class="tag" style="background:var(--ink);color:var(--bg)">● 届いた</span><b>${esc(pfName(a.sym))}</b>（${esc(short(a.sym))}）：${esc(a.t)}</p>`).join("")}${nr.map(a=>`<p style="margin:0 0 8px"><span class="tag">○ 近い</span><b>${esc(pfName(a.sym))}</b>（${esc(short(a.sym))}）：${esc(a.t)}</p>`).join("")}<p class="hint" style="margin:0">あなたが決めた条件です。売るかどうかは、ご自身で決めてください。</p></div>`;
  // まとめ
  h+=`<h2>まとめ</h2><div class="card">`;
- if(!sm.act.length)h+=`<p class="hint" style="margin:0">まだ持ち株の記録がありません。下の「記録を足す」から入れられます。</p>`;
+ if(!sm.act.length)h+=`<p class="hint" style="margin:0">まだ持ち株の記録がありません。上の「記録を足す」から入れられます。</p>`;
  else{const cell=(l,v,cls="")=>`<div><span>${l}</span><b class="${cls}">${v}</b></div>`;
   if(!sm.noFx)h+=`<div class="kv">${cell("評価額（今の値段）",mf(sm.valJ,"JPY"))}${cell("使った額（買値の合計）",mf(sm.usedJ,"JPY"))}${cell("含み損益",mf(sm.plJ,"JPY",true)+(sm.usedJ>0&&sm.valJ!==null?`<small>（${pcs(sm.plJ/(sm.usedJ-sm.syms.filter(s=>s.miss).reduce((a,s)=>a+s.costJ,0))*100)}）</small>`:""),plCls(sm.plJ))}</div>`;
   else h+=`<div class="kv">${["JPY","USD"].filter(c=>sm.sub[c].n).map(c=>cell(c==="JPY"?"日本株（円）":"米国株（ドル）",`${mf(sm.sub[c].val,c)}<small class="${plCls(sm.sub[c].pl)}">　${mf(sm.sub[c].pl,c,true)}</small>`)).join("")}</div>`;
@@ -1156,14 +1157,14 @@ function drawPf(msg,err){const out=$("pfout");if(!out)return;if(msg){pfMsg={t:ms
  // 投資日記
  h+=`<h2>投資日記</h2><div class="card" id="pfdiary"></div>`;
  // 記録を足す・買える株数・予算
- h+=`<h2>記録を足す</h2><div class="card" id="pfadd"></div>
- <h2>何株まで買える？</h2><div class="card" id="pfcalc"></div>
+h+=` <h2>何株まで買える？</h2><div class="card" id="pfcalc"></div>
  <h2>予算</h2><div class="card" id="pfbud"></div>
  <p class="hint" style="margin:8px 4px">持ち株の記録と予算は、この端末の中だけに保存し、外へは送りません。株価を取るときに送るのは銘柄コードだけです。「設定」の「ファイルに書き出す」で作るファイルには、株数・値段・予算の金額がそのまま入ります。</p>`;
  const keepTa={};for(const t of out.querySelectorAll("textarea[id^=pmt-]"))if(t.value)keepTa[t.id]=t.value;const actId=document.activeElement&&out.contains(document.activeElement)?document.activeElement.id:"";
  out.innerHTML=h;
  for(const[id,v]of Object.entries(keepTa)){const t=$(id);if(t&&!t.value)t.value=v}
  for(const d of out.querySelectorAll("[data-pfo]"))d.ontoggle=()=>{pfOpen[d.dataset.pfo]=d.open};
+ $("pfaddbox").ontoggle=e=>{pfAddOpen=e.target.open;const l=e.target.querySelector("summary .hint");if(l)l.textContent=pfAddOpen?"閉じる":"開く"};
  for(const b of out.querySelectorAll("[data-pfx]"))b.onclick=()=>{pfExitOpen=pfExitOpen===b.dataset.pfx?null:b.dataset.pfx;pfExitForm()};
  for(const b of out.querySelectorAll("[data-ptdel]"))b.onclick=()=>pfDelTx(b.dataset.ptdel);
  for(const b of out.querySelectorAll("[data-pmadd]"))b.onclick=()=>pfAddMemo(b.dataset.pmadd);
