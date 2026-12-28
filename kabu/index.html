@@ -585,7 +585,7 @@ let etfF=S.get("etfFind",{kind:"stock",dest:"all",hiDiv:false,sector:"",small:tr
 let etfRes=S.get("etfRes",null),etfRunning=false,etfShow=20;
 const ETF_SMALL={na:30e8,to:1e7};// 純資産30億円未満、または1日の売買代金1,000万円未満は「小さすぎる」
 const ETF_HIDIV=3;
-const ETF_DEST={all:"すべて",JP:"日本株",US:"米国株",WORLD:"世界・その他の国"};
+const ETF_DEST={all:"すべて",JP:"日本株",US:"米国株"};const DEST_L={JP:"日本株",US:"米国株",WORLD:"世界・その他の国"};
 const nk=s=>String(s||"").normalize("NFKC");
 // 投資先：名前に全世界・先進国・新興国・国名があれば「世界・その他」。なければ組み入れ上位から（サーバーの判定）
 function etfDest(x){const nm=nk(x.name);
@@ -600,14 +600,16 @@ const IDX=[[/日経平均高配当株?50/,"日経平均高配当株50"],[/日経
 function etfIndex(name){const nm=nk(name);const h=/ヘッジあり|ヘッジ有|ヘ有|Iヘッジ有/.test(nm)?"為替ヘッジあり":/ヘッジ/.test(nm)||/S&P|NASDAQ|ナスダック|ダウ|ACWI|コクサイ|KOKUSAI|全世界|QQQ/i.test(nm)?"為替ヘッジなし":"";
  for(const[re,l]of IDX)if(re.test(nm))return{key:l+"|"+h,label:l+(h?"・"+h:"")};return null}
 const maScore=g=>!ok(g)?null:g<=ETF_TH.ma[0]?20:g<=ETF_TH.ma[1]?16:g<=ETF_TH.ma[2]?12:g<=ETF_TH.ma[3]?8:4;
-function etfValue(x){const k=x.kind,dest=etfDest(x),o={...x,dest,why:[],score:null,n:0,parts:[]};
+function etfValue(x){const dest=etfDest(x),k=x.kind==="stock"&&x.sector==="不動産"?"reit":x.kind,o={...x,kind:k,dest,why:[],score:null,n:0,parts:[]};
  if(k!=="stock"){o.gap=num(x.ma200_gap);return o}
- const th=dest==="JP"?TH.JP:dest?TH.US:null;
+ // 日本・米国以外の株を含むETFは、中身のPER・PBRが現地の通貨のずれなどで極端に低く出る例があり（新興国株で約4倍など）、確かめられないため使わない
+ if(dest==="WORLD"){o.world=true;o.why.push("日本・米国以外の株を含むため、中身のPER・PBRが確かめられません");return o}
+ const th=dest==="JP"?TH.JP:dest==="US"?TH.US:null;
  if(!th){o.why.push("投資先が分からず、PER・PBRを比べる物差しを選べません");return o}
  const per=num(x.per),pbr=num(x.pbr),dy=num(x.dist_yield),gap=num(x.ma200_gap);
  const vs=[ok(per)&&per>0?sc(per,th.per,true):null,ok(pbr)&&pbr>0?sc(pbr,th.pbr,true):null].filter(ok);
  if(vs.length)o.parts.push({l:"中身の割安さ（PER・PBR）",s:Math.round(vs.reduce((a,b)=>a+b,0)/vs.length)});
- if(ok(dy))o.parts.push({l:"分配金利回り",s:sc(dy,th.div)});
+ if(ok(dy)&&dy>0)o.parts.push({l:"分配金利回り",s:sc(dy,th.div)});// 0%は新しいETFでまだ分配がないことが多く、割安さとは言えないため点に入れない
  if(ok(gap))o.parts.push({l:"200日平均との差",s:maScore(gap)});
  if(!vs.length){o.why.push("中身のPER・PBRが取れませんでした");return o}
  if(o.parts.length<2){o.why.push("PER・PBRのほかに使える指標がありませんでした");return o}
@@ -653,7 +655,7 @@ function drawEtf(){const out=$("fout");if(!out)return;const R=etfRes,f=etfF;
   if(f.kind==="stock"&&x.kind!=="stock")continue;
   if(f.kind==="other"&&x.kind==="stock")continue;
   if(f.small&&etfSmall(x)){bump("small");continue}
-  if(f.kind==="stock"){if(x.score===null){bump("noscore");continue}
+  if(f.kind==="stock"){if(x.world){bump("world");continue}if(x.score===null){bump("noscore");continue}
    if(f.dest!=="all"&&x.dest!==f.dest){bump("dest");continue}
    if(f.hiDiv&&!(num(x.dist_yield)>=ETF_HIDIV)){bump("div");continue}
    if(f.sector&&x.sector!==f.sector){bump("sector");continue}}
@@ -671,7 +673,7 @@ function drawEtf(){const out=$("fout");if(!out)return;const R=etfRes,f=etfF;
    const g=grp[x.ix.key].slice().sort((a,b)=>(num(b.turnover)||0)-(num(a.turnover)||0));show.push({...g[0],sib:g.slice(1)})}
   show.sort((a,b)=>key[sk](b)-key[sk](a)||(num(b.turnover)||0)-(num(a.turnover)||0))}
  else for(const x of show)if(x.ix)x.sib=grp[x.ix.key].filter(y=>y.symbol!==x.symbol);
- const KL={lev:"レバレッジ・インバース型",cc:"カバードコール型など",other:"先物などを使うもの",unknown:"種類が分からないもの",failed:"指標が取れなかったもの",small:"小さすぎるもの",noscore:"割安点に使える指標が足りないもの",dest:"投資先が違うもの",div:`分配金利回り${ETF_HIDIV}%未満`,sector:"業種が違うもの",nogap:"200日平均との差が取れないもの"};
+ const KL={lev:"レバレッジ・インバース型",cc:"カバードコール型など",other:"先物などを使うもの",unknown:"種類が分からないもの",failed:"指標が取れなかったもの",world:"世界・新興国・欧州などの株のETF（中身のPER・PBRが確かめられないため）",small:"小さすぎるもの",noscore:"割安点に使える指標が足りないもの",dest:"投資先が違うもの",div:`分配金利回り${ETF_HIDIV}%未満`,sector:"業種が違うもの",nogap:"200日平均との差が取れないもの"};
  const exLine=Object.entries(cnt).filter(([,v])=>v).map(([k,v])=>`${KL[k]||k} ${v}本`).join("、");
  const tm=new Date(R.at).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
  const sorts=f.kind==="stock"?[["score","割安点"],["dy","分配金利回り"],["gap","200日平均より安い"]]:[["gap","200日平均より安い"]];
@@ -683,11 +685,11 @@ function drawEtf(){const out=$("fout");if(!out)return;const R=etfRes,f=etfF;
   <div class="chips" style="margin-top:8px" id="esort">${sorts.map(([k,l])=>`<button data-s="${k}" aria-pressed="${k===sk}">${l}順</button>`).join("")}</div>`;
  if(!show.length){out.innerHTML=head+`<div class="card"><p>この条件に合うETFはありませんでした。</p><p class="hint">投資先や「分配金利回り${ETF_HIDIV}%以上だけ」を外すと候補が増えます。</p></div>`;bindEtfOut(show);return}
  const yen=v=>ok(v)?(v>=1e12?(v/1e12).toFixed(1)+"兆円":v>=1e8?Math.round(v/1e8).toLocaleString("ja-JP")+"億円":Math.round(v/1e4).toLocaleString("ja-JP")+"万円"):"–";
- const card=x=>{const sib=x.sib||[],d=x.dest?ETF_DEST[x.dest]:"投資先不明",warn=[];
+ const card=x=>{const sib=x.sib||[],d=x.dest?DEST_L[x.dest]:"投資先不明",warn=[];
   if(etfSizeUnknown(x))warn.push("純資産か売買代金が分からない");
   if(x.ma_bad)warn.push("200日平均のデータがおかしいため値段の位置は使っていない");
   if(x.per_bad)warn.push("PERのデータがおかしいため使っていない");
-  const line=f.kind==="stock"?`PER ${ok(num(x.per))?num(x.per).toFixed(1)+"倍":"–"}・PBR ${ok(num(x.pbr))?num(x.pbr).toFixed(2)+"倍":"–"}・利回り ${pc(num(x.dist_yield),2)}・200日平均と ${pc(num(x.ma200_gap),1,true)}`
+  const line=f.kind==="stock"?`PER ${ok(num(x.per))?num(x.per).toFixed(1)+"倍":"–"}・PBR ${ok(num(x.pbr))?num(x.pbr).toFixed(2)+"倍":"–"}・利回り ${num(x.dist_yield)===0?"分配なし（点に入れない）":pc(num(x.dist_yield),2)}・200日平均と ${pc(num(x.ma200_gap),1,true)}`
    :`${esc(ETF_KIND[x.kind]||"")}・200日平均と ${pc(x.gap,1,true)}・利回り ${pc(num(x.dist_yield),2)}`;
   return`<button class="stock" data-open="${esc(x.symbol)}"><div><div class="nm">${esc(x.name)}</div><div class="cd">${esc(short(x.symbol))}・ETF・${esc(d)}${x.sector?"・"+esc(x.sector):""}</div></div>
   <div><div class="pr">${fp(num(x.price),"JPY")}</div></div>
@@ -925,11 +927,12 @@ function etfGuide(){const yen=v=>v>=1e8?(v/1e8).toLocaleString("ja-JP")+"億円"
  </details>
  <details><summary>割安銘柄を探す（ETF）の割安点</summary>
   <p>「割安銘柄を探す」で「ETF」を選ぶと、東証に上場しているETFを全部調べて並べます。銘柄の画面の「ETF評価」とは別の点で、<b>割安さに当たる指標だけ</b>を使います。純資産総額と売買代金は安全さや売り買いのしやすさで、割安さではないため点に入れず、小さすぎるETF（純資産${ETF_SMALL.na/1e8}億円未満、または1日の売買代金${ETF_SMALL.to/1e4}万円未満）を外す条件にだけ使います（外さないこともできます）。</p>
-  <dl><dt>株式のETFの割安点</dt><dd>①中身のPER・PBR（組み入れ銘柄の平均。株の割安性と同じ境目）②分配金利回り（株の配当と同じ境目）③200日平均との差（上の表と同じ境目）の、取れたものだけで出します。①が取れないとき、または①のほかに1つも取れないときは点をつけません。点は「取れた指標の合計 ÷（20点×指標の数）× 100」です。日本株が中心のETFは日本株の境目、米国株や世界の株が中心のETFは米国株の境目で比べます。</dd>
+  <dl><dt>株式のETFの割安点</dt><dd>①中身のPER・PBR（組み入れ銘柄の平均。株の割安性と同じ境目）②分配金利回り（株の配当と同じ境目）③200日平均との差（上の表と同じ境目）の、取れたものだけで出します。①が取れないとき、または①のほかに1つも取れないときは点をつけません。点は「取れた指標の合計 ÷（20点×指標の数）× 100」です。日本株が中心のETFは日本株の境目、米国株が中心のETFは米国株の境目で比べます。分配金利回りが0%（新しくてまだ分配がないことが多い）のときは点に入れません。</dd>
+  <dt>世界・新興国・欧州などの株のETF</dt><dd>日本・米国以外の株を含むETFは、データの中身のPER・PBRが極端に低く出る例（新興国株で約4倍、ドイツ株で約8倍など、よく知られた水準の半分以下）があり、確かめられないため割安点をつけず、外した本数を出します。</dd>
   <dt>低い順がそのまま買い時ではない理由</dt><dd>国や業種によってPERの普通の高さが違います。米国株や情報技術の株はPERが高め、銀行や商社は低めになりやすいため、点の差は「その国や業種の普通の高さ」の差であることも多いです。同じ投資先・同じ業種の中で比べるのが目安です。</dd>
   <dt>債券・REIT・金などのETF</dt><dd>中身が割安かを測る物差しがないため割安点はつけず、「割安」とも書きません。今の値段が200日平均より何%安いか（値段の位置）だけで並べます。</dd>
   <dt>候補に入れないETF</dt><dd>レバレッジ・インバース型、カバードコール型（オプションを売って分配金を多く出す型を含む）、先物などを使うもの、種類が分からないものは入れず、外した本数を出します。</dd>
-  <dt>投資先・業種・同じ指数</dt><dd>投資先は名前（全世界、先進国、新興国、国名など）と組み入れ上位の銘柄から分けます。業種は、組み入れの6割以上が1つの業種のときだけ出します。同じ指数（TOPIX、日経225、S&P500など）に連動するETFは中身がほぼ同じなので、名前から見分けて「同じ指数のETFがほかに◯本」と出し、1本にまとめることもできます。為替ヘッジのあり・なしは値動きが違うため分けています。</dd>
+  <dt>投資先・業種・同じ指数</dt><dd>投資先は名前（全世界、先進国、新興国、国名など）と組み入れ上位の銘柄から、日本株・米国株・世界その他に分けます。不動産の株が6割以上のETFはREITのETFとして扱います。業種は、組み入れの6割以上が1つの業種のときだけ出します。同じ指数（TOPIX、日経225、S&P500など）に連動するETFは中身がほぼ同じなので、名前から見分けて「同じ指数のETFがほかに◯本」と出し、1本にまとめることもできます。為替ヘッジのあり・なしは値動きが違うため分けています。</dd>
   <dt>確かめられていないこと</dt><dd>信託報酬（運用の費用）と乖離率（市場の値段と中身の価値の差）は、データで確かめられないため点に入れていません。運用会社のサイトで確かめてください。売買の手数料・税金も入っていません。</dd></dl>
  </details>`}
 function renderGuide(){setTitle("用語と点数");$("refresh").hidden=true;
