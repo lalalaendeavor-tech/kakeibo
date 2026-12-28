@@ -841,8 +841,8 @@ function applyTheme(){const r=document.documentElement;if(theme==="light"||theme
 function renderTabs(){$("tabs").innerHTML=tabOrder.map(v=>`<button data-v="${v}" aria-current="${v===view||(view==="detail"&&v===lastTab)}">${TAB_ICON[v]}${TAB_DEF[v]}</button>`).join("");
  for(const b of $("tabs").querySelectorAll("button"))b.onclick=()=>{if(view==="detail")history.replaceState(null,"");go(b.dataset.v)}}
 function drawDisplay(msg){const box=$("dispBox");if(!box)return;
- box.innerHTML=`<p style="margin:0 0 6px;font-weight:700">表示のモード</p><div class="seg" id="thm">${[["auto","端末に合わせる"],["light","ホワイト"],["dark","ダーク"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${theme===k}">${l}</button>`).join("")}</div>
- <p style="margin:16px 0 2px;font-weight:700">下のタブの並び</p><p class="hint" style="margin:0 0 4px">↑↓で1つずつ動かします。押し間違えても、もう一度押せば戻せます。</p>
+ box.innerHTML=`<p style="margin:0 0 6px;font-weight:700">表示のモード</p><div class="seg" id="thm">${[["auto","自動"],["light","ホワイト"],["dark","ダーク"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${theme===k}">${l}</button>`).join("")}</div>
+ <p class="hint" style="margin:4px 0 0">自動はiPhoneの「外観モード」（ライト／ダーク）に合わせます。選んだモードは開き直しても残ります。</p><p style="margin:16px 0 2px;font-weight:700">下のタブの並び</p><p class="hint" style="margin:0 0 4px">↑↓で1つずつ動かします。押し間違えても、もう一度押せば戻せます。</p>
  <div>${tabOrder.map((v,i)=>`<div class="lst"><div class="nm">${i+1}. ${TAB_DEF[v]}${v==="guide"?"（用語と点数）":""}</div><button class="ib" data-up="${i}" ${i===0?"disabled":""} aria-label="${TAB_DEF[v]}を左へ">↑</button><button class="ib" data-dn="${i}" ${i===tabOrder.length-1?"disabled":""} aria-label="${TAB_DEF[v]}を右へ">↓</button></div>`).join("")}</div>
  <div class="row" style="margin-top:8px"><button class="btn" id="tabrst">はじめの並びに戻す</button>${tabUndo?`<button class="btn" id="tabundo">元に戻す</button>`:""}</div><div id="dst" class="status"></div>`;
  if(msg)status("dst",msg);
