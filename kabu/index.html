@@ -638,7 +638,8 @@ function drawEtfHead(){const b=$("fgo");if(b){b.textContent=etfRunning?"調べ�
 function etfPanel(){const f=etfF,sel=(id,o,v)=>`<div class="chips" id="${id}">${Object.entries(o).map(([k,l])=>`<button data-k="${k}" aria-pressed="${String(v)===k}">${l}</button>`).join("")}</div>`;
  return`<div class="card">
   <p class="hint" style="margin:0 2px 6px">ETFの種類</p>
-  ${sel("ekind",{stock:"株式のETF（割安さ）",other:"債券・REIT・金など（値段の位置）"},f.kind)}
+  <div class="seg" id="ekind">${[["stock","株式のETF"],["other","債券・REIT・金など"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${f.kind===k}">${l}</button>`).join("")}</div>
+  <p class="hint" style="margin:6px 2px 0">${f.kind==="stock"?"中身のPER・PBR、分配金利回り、200日平均との差から「割安点」をつけて並べます。":"中身が割安かを測る物差しがないため、200日平均より何%安いか（値段の位置）だけで並べます。"}</p>
   ${f.kind==="stock"?`<p class="hint" style="margin:12px 2px 6px">投資先</p>${sel("edest",ETF_DEST,f.dest)}
   <label class="switch"><span>分配金利回り${ETF_HIDIV}%以上だけ</span><input type="checkbox" id="ehd" ${f.hiDiv?"checked":""}></label>`:""}
   <label class="switch"><span>小さすぎるETFを外す（純資産30億円未満・売買代金1日1,000万円未満）</span><input type="checkbox" id="esm" ${f.small?"checked":""}></label>
