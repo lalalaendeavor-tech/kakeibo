@@ -50,7 +50,7 @@ h2{font-size:17px;margin:18px 4px 6px;font-weight:800}
 .mini i b{position:absolute;inset:0 auto 0 0;border-radius:3px}
 .mini span:not(.badge){font-size:13px;font-weight:800;min-width:5.2em}
 .seg{display:flex;background:var(--line);border-radius:10px;padding:3px;gap:3px}
-.seg button{flex:1;border:0;background:none;border-radius:8px;padding:9px 4px;font-weight:700;font-size:15px;min-height:44px;cursor:pointer}
+.seg button{flex:1;border:0;background:none;border-radius:8px;padding:9px 8px;white-space:nowrap;font-weight:700;font-size:15px;min-height:44px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}
 .chips button{flex:none;border:1.5px solid var(--ctl);background:var(--card);border-radius:20px;padding:7px 14px;font-weight:700;font-size:15px;min-height:44px;cursor:pointer}
@@ -243,7 +243,7 @@ function renderHome(){setTitle("株価判定");$("refresh").hidden=false;
  <input id="q" type="search" placeholder="社名かコード（トヨタ、7203、AAPL）" autocomplete="off" enterkeyhint="search" aria-label="銘柄を検索"></div>
  <div id="sugg" class="sugg"></div>
  <div class="row" style="justify-content:space-between;margin:14px 4px 6px"><h2 style="margin:0">ウォッチリスト</h2>
- <div class="seg" id="hmode" style="width:12.5em">${[["list","リスト"],["heat","ヒートマップ"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${homeMode===k}">${l}</button>`).join("")}</div></div>
+ <div class="seg" id="hmode">${[["list","リスト"],["heat","ヒートマップ"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${homeMode===k}">${l}</button>`).join("")}</div></div>
  <div id="hst" class="status"></div><div id="wlist"></div>
  <p class="hint" style="margin:8px 4px">銘柄を押すと詳しい判定を開きます。詳細画面の ☆ でウォッチリストに入れたり外したりできます。</p>`;
  const q=$("q");
