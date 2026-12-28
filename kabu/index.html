@@ -339,6 +339,7 @@ function drawDetail(tk,errMsg){const c=db[tk];if(!c||!c.d)return;const r=analyze
  <div class="card dhead">
   <div class="row" style="justify-content:space-between;align-items:flex-start"><div style="flex:1"><p class="nm">${esc(D.name||tk)}</p><p class="hint" style="margin:2px 0">${esc(short(tk))}・${r.mk==="JP"?"日本株":"米国株"}${D.industry?"・"+esc(D.industry):""}</p></div>
   <button class="btn" id="star" aria-pressed="${inWl}">${inWl?"★ 登録済み":"☆ ウォッチ"}</button></div>
+  <button class="btn" id="topf" style="width:100%;margin-top:8px">${pfBuild(pf.tx).holds.some(h=>h.sym===tk&&h.q>0)?"持ち株の記録・売る条件・メモを見る":"持ち株として記録する"}</button>
   <div class="dprice">${fp(r.price,r.cur)} <span class="${ok(ch)?(ch>=0?"up":"down"):""}" style="font-size:18px">${ok(ch)?pc(ch,2,true):""}</span></div>
   <p class="hint" style="margin:4px 0 0">${esc(r.pq.price_time||"")}${r.pq.price_status?"・"+esc(r.pq.price_status):""}・Yahoo Finance・${isOpen(r.mk)?(r.mk==="JP"?"東証は取引中":"米国は取引中"):(r.mk==="JP"?"東証は時間外（直近の終値）":"米国は時間外（直近の終値）")}</p>
  </div>
@@ -366,6 +367,7 @@ function drawDetail(tk,errMsg){const c=db[tk];if(!c||!c.d)return;const r=analyze
  ${r.dcfP!==null?`<div class="card"><details><summary>DCFの感応度（割引率×成長率）</summary><p class="hint">前提を上下させたときの理論株価と、今の株価との差。</p>${sens(r)}</details></div>`:""}
  <p class="hint" style="margin:10px 4px">指標は ${ago(Date.now()-c.at)}に取得。データはYahoo Finance（非公式の公開データ）。投資判断の参考で、売買を勧めるものではありません。</p>`;
 bindDetailSort();
+ $("topf").onclick=()=>{const has=pfBuild(pf.tx).holds.some(h=>h.sym===tk&&h.q>0);if(has){pfOpen[tk]=true}else{pfForm.sym=tk;pfForm.side="buy"}history.replaceState(null,"");go("pf");setTimeout(()=>{const el=has?document.querySelector(`[data-pfo="${CSS.escape(tk)}"]`):$("pfadd");if(el)el.scrollIntoView({block:"start"})},50)};
  $("star").onclick=()=>{if(wl.includes(tk))wl=wl.filter(x=>x!==tk);else wl.push(tk);S.set("wl",wl);saveDb();drawDetail(tk)}}
 
 /* ================= 割安株を探す ================= */
@@ -722,6 +724,7 @@ function renderGuide(){setTitle("用語と点数");$("refresh").hidden=true;
   <dt>1銘柄の上限</dt><dd>1つの銘柄に使ってよい額として、自分で決める金額。使った額がこれを超えると「上限を超えています」と出ます。</dd>
   <dt>単元・単元未満株</dt><dd>日本株はふつう100株（1単元）単位で売り買いします。証券会社によっては1株から買える「単元未満株」もあります。</dd>
   <dt>為替の換算</dt><dd>ドル建ての金額 × 1ドルが何円か（Yahoo Financeのドル円の値）。為替が取れないときは、円とドルを合わせた合計を出しません。</dd>
+  <dt>メモ</dt><dd>持っている銘柄ごとに、買った理由・売る条件・気づいたことなどを書いた日つきで残せます。後から何件でも足せます。</dd>
   <dt>逆指値</dt><dd>証券会社に「この値段まで下がったら売る」などと先に出しておく注文。このアプリの売る条件は注文ではなく、開いたときに知らせるだけです。</dd></dl>
  </details>
  <details><summary>自分の評価軸</summary>
@@ -989,15 +992,19 @@ function renderSettings(){setTitle("設定");$("refresh").hidden=true;
 
 /* ================= 持ち株・予算・売る条件 ================= */
 const PF_ACCT={nisa:"NISA（成長投資枠）",tokutei:"特定口座",ippan:"一般口座",other:"その他"};
+const PF_SORT={val:"評価額の大きい順",plp:"損益（%）の大きい順",pll:"損益（%）の小さい順",near:"売る条件に近い順",memo:"メモが新しい順",name:"コード順"};
+const PF_MEMO_K=["買った理由","売る条件","気づいたこと","決算","そのほか"];
 const PF_ACCT_S={nisa:"NISA",tokutei:"特定",ippan:"一般",other:"その他"};
 const FX_SYM="JPY=X",RANKS=["S","A","B","C","D"],DUE_NEAR_DAYS=7;
-function pfLoad(){const d={v:1,budget:{total:null,cap:null,near:5},tx:[],exit:{},hide:false};const v=S.get("pf",null);if(!v||typeof v!=="object")return d;
+const jstToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+function pfLoad(){const d={v:1,budget:{total:null,cap:null,near:5},tx:[],exit:{},memo:{},sort:"val",hide:false};const v=S.get("pf",null);if(!v||typeof v!=="object")return d;
  const B={...d.budget,...(v.budget||{})};for(const k of["total","cap","near"])if(!ok(B[k]))B[k]=null;
- return{v:1,budget:B,tx:Array.isArray(v.tx)?v.tx.filter(t=>t&&typeof t.sym==="string"&&ok(t.qty)&&t.qty>0&&ok(t.price)&&t.price>0):[],exit:v.exit&&typeof v.exit==="object"?v.exit:{},hide:!!v.hide}}
+ const o={v:1,budget:B,tx:Array.isArray(v.tx)?v.tx.filter(t=>t&&typeof t.sym==="string"&&ok(t.qty)&&t.qty>0&&ok(t.price)&&t.price>0):[],exit:v.exit&&typeof v.exit==="object"?v.exit:{},memo:v.memo&&typeof v.memo==="object"?v.memo:{},sort:PF_SORT[v.sort]?v.sort:"val",hide:!!v.hide};
+ for(const[s,c]of Object.entries(o.exit))for(const[k,kind]of[["why","買った理由"],["sell","売る条件"]])if(c&&c[k]){(o.memo[s]=o.memo[s]||[]).push({id:k+Date.now().toString(36),d:jstToday(),k:kind,t:String(c[k])});delete c[k]}
+ return o}
 let pf=pfLoad(),pfUndo=null,pfOpen={},pfExitOpen=null,pfForm={side:"buy",acct:"nisa"},pfCalcSt={sym:"",unit:100,price:"",amt:""},pfLoading=false;
 const pfSave=()=>S.set("pf",pf);
 const ccyOf=sym=>mktOf(sym)==="JP"?"JPY":"USD";
-const jstToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const fq=q=>ok(q)?q.toLocaleString("ja-JP",{maximumFractionDigits:4}):"–";
 const HID="●●●";
 const mf=(v,ccy,signed)=>{if(pf.hide)return HID;if(!ok(v))return"–";const s=v<0?"−":signed&&v>0?"+":"";return s+fp(Math.abs(v),ccy)};
@@ -1057,6 +1064,12 @@ function pfExit(sym,c,px,ccy,r,near,today){const out=[];if(!c)return out;const n
  if(c.fair){if(!r||!ok(r.med))add("na","理論株価が出せないため、理論株価の条件を確かめられません。");else if(ok(px)&&px>=r.med)add("hit",`理論株価の中央値（${fp(r.med,ccy)}）に届きました。`);else if(ok(px)&&nb&&px>=r.med*(1-nb))add("near",`理論株価の中央値（${fp(r.med,ccy)}）まで、あと${((r.med/px-1)*100).toFixed(1)}%です。`)}
  if(c.due&&/^\d{4}-\d{2}-\d{2}$/.test(c.due)){const d=Math.round((Date.parse(c.due)-Date.parse(today))/864e5);if(d<=0)add("hit",`見直す日（${c.due}）になりました。`);else if(d<=DUE_NEAR_DAYS)add("near",`見直す日（${c.due}）まで、あと${d}日です。`)}
  return out}
+function pfDist(c,px,r){if(!c||!ok(px)||px<=0)return null;const xs=[];
+ if(ok(c.tp)&&c.tp>0)xs.push({l:"利益確定",d:Math.max(0,(c.tp/px-1)*100)});
+ if(ok(c.sl)&&c.sl>0)xs.push({l:"損切り",d:Math.max(0,(1-c.sl/px)*100)});
+ if(c.fair&&r&&ok(r.med))xs.push({l:"理論株価",d:Math.max(0,(r.med/px-1)*100)});
+ return xs.length?xs.sort((a,b)=>a.d-b.d)[0]:null}
+const pfMemos=sym=>(pf.memo[sym]||[]).slice().sort((a,b)=>String(b.d).localeCompare(String(a.d))||String(b.id).localeCompare(String(a.id)));
 const pfHasRule=c=>!!c&&(ok(c.tp)||ok(c.sl)||ok(c.score)||RANKS.includes(c.rank)||!!c.fair||!!c.due);
 const pfNeedsStock=c=>!!c&&(ok(c.score)||RANKS.includes(c.rank)||!!c.fair);
 function pfAlerts(sm){const today=jstToday(),out=[];for(const s of sm.syms){const r=pfNeedsStock(pf.exit[s.sym])?pfAnalysis(s.sym):null;
@@ -1108,20 +1121,28 @@ function drawPf(msg,err){const out=$("pfout");if(!out)return;const fx=pfFx(),B=p
   <p class="hint" style="margin:2px 0 0">■ 日本株 ${jp.toFixed(1)}%　▨ 米国株 ${us.toFixed(1)}%</p>`}
  h+=fxLine+`</div>`;
  // 持ち株
- if(sm.syms.length){h+=`<h2>持ち株（評価額の大きい順）</h2>`;const today=jstToday();
-  for(const s of [...sm.syms].sort((a,b)=>(b.valJ||b.costJ||0)-(a.valJ||a.costJ||0))){const c=pf.exit[s.sym],r=pfNeedsStock(c)?pfAnalysis(s.sym):null,ex=pfExit(s.sym,c,s.px,s.ccy,r,B.near,today);
+ if(sm.syms.length){h+=`<h2>持っている銘柄（${sm.syms.length}）</h2>`;const today=jstToday();
+  for(const s of sm.syms){const c=pf.exit[s.sym];s._r=pfNeedsStock(c)?pfAnalysis(s.sym):null;s._ex=pfExit(s.sym,c,s.px,s.ccy,s._r,B.near,today);s._dist=pfDist(c,s.px,s._r);s._m=pfMemos(s.sym)}
+  const key={val:s=>-(s.valJ||s.costJ||s.val||0),plp:s=>ok(s.plPct)?-s.plPct:Infinity,pll:s=>ok(s.plPct)?s.plPct:Infinity,near:s=>s._ex.some(x=>x.lv==="hit")?-1:s._dist?s._dist.d:Infinity,memo:s=>s._m.length?-Date.parse(s._m[0].d):Infinity,name:s=>0}[pf.sort]||(s=>0);
+  const list=[...sm.syms].sort((a,b)=>key(a)-key(b)||short(a.sym).localeCompare(short(b.sym)));
+  h+=`<label class="fld"><span>並べ方</span><select id="pfsort">${Object.entries(PF_SORT).map(([k,l])=>`<option value="${k}" ${pf.sort===k?"selected":""}>${l}</option>`).join("")}</select></label>`;
+  for(const s of list){const c=pf.exit[s.sym],r=s._r,ex=s._ex;
    const st=ex.some(x=>x.lv==="hit")?`<span class="tag" style="background:var(--ink);color:var(--bg)">● 条件に届いた</span>`:ex.some(x=>x.lv==="near")?`<span class="tag">○ 条件に近い</span>`:pfHasRule(c)?`<span class="tag">売る条件あり</span>`:`<span class="tag">売る条件なし</span>`;
    const tags=s.accts.map(a=>`<span class="tag">${PF_ACCT_S[a.acct]}</span>`).join("");
    h+=`<div class="card pfh"><details ${pfOpen[s.sym]?"open":""} data-pfo="${esc(s.sym)}"><summary style="display:block;min-height:44px">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:17px">${esc(pfName(s.sym))}</b><b>${s.miss?"株価なし":mf(s.val,s.ccy)}</b></div>
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-top:2px"><span class="hint">${esc(short(s.sym))}・${mktOf(s.sym)==="JP"?"日本":"米国"}　${tags}</span><span class="${plCls(s.pl)}" style="font-weight:800">${s.pl===null?"–":mf(s.pl,s.ccy,true)+"（"+pcs(s.plPct)+"）"}</span></div>
-    <div style="margin-top:4px">${st}${ok(s.share)?`<span class="hint">全体の${s.share.toFixed(1)}%</span>`:""}${s.over?` <span style="color:var(--bad);font-weight:700">⚠ 1銘柄の上限を超えています</span>`:""}</div></summary>
+    <div class="hint" style="margin-top:2px">今の株価 ${ok(s.px)?fp(s.px,s.ccy):"–"}${s._dist&&!ex.some(x=>x.lv==="hit")?`・${s._dist.l}まであと${s._dist.d.toFixed(1)}%`:""}</div>
+    <div style="margin-top:4px">${st}${s._m.length?`<span class="tag">メモ ${s._m.length}件・${esc(s._m[0].d.slice(5).replace("-","/"))}</span>`:`<span class="tag">メモなし</span>`}${ok(s.share)?`<span class="hint">全体の${s.share.toFixed(1)}%</span>`:""}${s.over?` <span style="color:var(--bad);font-weight:700">⚠ 1銘柄の上限を超えています</span>`:""}</div></summary>
     <div class="kv" style="margin-top:6px"><div><span>株数</span><b>${mq(s.q)}</b></div><div><span>平均の買値</span><b>${mf(s.avg,s.ccy)}</b></div><div><span>今の株価</span><b>${ok(s.px)?fp(s.px,s.ccy):"–"}</b>${s.px?`<span>${esc(pfPxTime(s.sym))}</span>`:""}</div>
     <div><span>使った額</span><b>${mf(s.cost,s.ccy)}</b>${s.ccy==="USD"&&!sm.noFx?`<span>約${mf(s.costJ,"JPY")}</span>`:""}</div>${s.real?`<div><span>売って確定した損益</span><b class="${plCls(s.real)}">${mf(s.real,s.ccy,true)}</b></div>`:""}</div>
     ${s.accts.length>1?`<p class="hint" style="margin:6px 0 0">${s.accts.map(a=>`${PF_ACCT_S[a.acct]}：${mq(a.q)}・平均 ${mf(a.avg,a.ccy)}`).join("　")}</p>`:""}
     ${ok(B.cap)&&B.cap>0&&!sm.noFx?`<p class="hint" style="margin:6px 0 0">1銘柄の上限 ${mf(B.cap,"JPY")} に対して、使った額は ${pf.hide?HID:Math.round(s.costJ/B.cap*100)+"%"}。</p>`:""}
     ${ex.length?`<ul style="margin:8px 0 0;padding-left:1.2em">${ex.map(x=>`<li>${x.lv==="hit"?"● ":x.lv==="near"?"○ ":"– "}${esc(x.t)}</li>`).join("")}</ul>`:""}
-    ${c&&(c.why||c.sell)?`<p style="margin:8px 0 0;font-size:14px">${c.why?`<b>買った理由</b>：${esc(c.why)}<br>`:""}${c.sell?`<b>売る条件のメモ</b>：${esc(c.sell)}`:""}</p>`:""}
+    <p style="margin:12px 0 4px;font-weight:700">メモ（${(pf.memo[s.sym]||[]).length}件）</p>${pfMemoList(s.sym)}
+    <div class="row" style="margin-top:6px"><select id="pmk-${esc(s.sym)}" aria-label="メモの種類" style="border:1px solid var(--ctl);background:var(--card);border-radius:10px;padding:8px;font-size:16px;min-height:44px">${PF_MEMO_K.map(k=>`<option>${k}</option>`).join("")}</select></div>
+    <textarea id="pmt-${esc(s.sym)}" rows="2" aria-label="メモ" placeholder="書いた日は自動で残ります" style="width:100%;margin-top:6px;border:1px solid var(--ctl);background:var(--card);border-radius:10px;padding:10px;font-size:16px"></textarea>
+    <button class="btn" data-pmadd="${esc(s.sym)}">メモを足す</button>
     <div class="row" style="margin-top:10px"><button class="btn" data-pfx="${esc(s.sym)}">${pfHasRule(c)||c?"売る条件を直す":"売る条件を決める"}</button><button class="btn" data-open="${esc(s.sym)}">詳しい判定</button></div>
     <div id="pfx-${esc(s.sym)}"></div>
     <details style="margin-top:8px"><summary>この銘柄の記録</summary>${pfTxList(s.sym)}</details></details></div>`}}
@@ -1134,14 +1155,22 @@ function drawPf(msg,err){const out=$("pfout");if(!out)return;const fx=pfFx(),B=p
  for(const d of out.querySelectorAll("[data-pfo]"))d.ontoggle=()=>{pfOpen[d.dataset.pfo]=d.open};
  for(const b of out.querySelectorAll("[data-pfx]"))b.onclick=()=>{pfExitOpen=pfExitOpen===b.dataset.pfx?null:b.dataset.pfx;pfExitForm()};
  for(const b of out.querySelectorAll("[data-ptdel]"))b.onclick=()=>pfDelTx(b.dataset.ptdel);
+ for(const b of out.querySelectorAll("[data-pmadd]"))b.onclick=()=>pfAddMemo(b.dataset.pmadd);
+ for(const b of out.querySelectorAll("[data-pmdel]"))b.onclick=()=>pfDelMemo(b.dataset.pmdel);
+ if($("pfsort"))$("pfsort").onchange=e=>{pf.sort=e.target.value;pfSave();drawPf()};
  bindOpen(out);if(msg){status("pfmsg",msg,err);if(pfUndo)$("pfmsg").insertAdjacentHTML("beforeend",pfUndoBtn());if($("pfundo"))$("pfundo").onclick=pfDoUndo;$("pfmsg").scrollIntoView({block:"center"})}drawPfAdd();drawPfCalc(sm);drawPfBud();if(pfExitOpen)pfExitForm()}
 function pfTxList(sym){const t=pf.tx.filter(x=>x.sym===sym).sort((a,b)=>String(b.date).localeCompare(String(a.date)));const c=ccyOf(sym);
  return t.length?`<div>${t.map(x=>`<div class="lst"><div class="nm" style="font-weight:400">${esc(x.date||"日付なし")}　<b>${x.side==="sell"?"売った":"買った"}</b>　${mq(x.qty)} × ${mf(x.price,c)}<br><span class="hint">${PF_ACCT[x.acct]||"その他"}</span></div><button class="btn danger" data-ptdel="${esc(x.id)}" aria-label="${esc(x.date)}の記録を消す">消す</button></div>`).join("")}</div>`:`<p class="hint">記録がありません。</p>`}
+function pfMemoList(sym){const m=pfMemos(sym);return m.length?m.map(x=>`<div class="lst" style="align-items:flex-start"><div class="nm" style="font-weight:400"><span class="hint">${esc(x.d)}</span> <span class="tag">${esc(x.k||"メモ")}</span><br>${esc(x.t).replace(/\n/g,"<br>")}</div><button class="btn danger" data-pmdel="${esc(sym)}|${esc(x.id)}" aria-label="${esc(x.d)}のメモを消す">消す</button></div>`).join(""):`<p class="hint" style="margin:0">まだメモがありません。</p>`}
+function pfAddMemo(sym){const t=$("pmt-"+sym),k=$("pmk-"+sym);const v=(t&&t.value||"").trim();if(!v){status("pfmsg","メモを書いてから「メモを足す」を押してください。",true);$("pfmsg").scrollIntoView({block:"center"});return}
+ (pf.memo[sym]=pf.memo[sym]||[]).push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),d:jstToday(),k:k?k.value:"そのほか",t:v.slice(0,1000)});pfSave();pfOpen[sym]=true;pfUndo=null;drawPf(`${short(sym)}にメモを足しました（${jstToday()}）。`)}
+function pfDelMemo(key){const[sym,id]=key.split("|");const a=pf.memo[sym]||[],i=a.findIndex(x=>x.id===id);if(i<0)return;
+ if(!confirm(`${a[i].d}のメモを消します。すぐ後なら「元に戻す」で戻せます。消しますか？`))return;const m=a.splice(i,1)[0];if(!a.length)delete pf.memo[sym];pfSave();pfUndo={type:"memo",sym,m};pfOpen[sym]=true;drawPf("メモを消しました。")}
 function pfDelTx(id){const i=pf.tx.findIndex(x=>x.id===id);if(i<0)return;const t=pf.tx[i];
  if(!confirm(`${short(t.sym)} の ${t.date||""} の「${t.side==="sell"?"売った":"買った"}」記録を消します。すぐ後なら「元に戻す」で戻せます。消しますか？`))return;
  pf.tx.splice(i,1);pfSave();pfUndo={type:"tx",i,t};drawPf("記録を消しました。")}
 function pfDoUndo(){if(!pfUndo)return;const u=pfUndo;pfUndo=null;
- if(u.type==="tx")pf.tx.splice(Math.min(u.i,pf.tx.length),0,u.t);else if(u.type==="exit"){if(u.c)pf.exit[u.sym]=u.c;else delete pf.exit[u.sym]}else if(u.type==="budget")pf.budget=u.b;
+ if(u.type==="tx")pf.tx.splice(Math.min(u.i,pf.tx.length),0,u.t);else if(u.type==="exit"){if(u.c)pf.exit[u.sym]=u.c;else delete pf.exit[u.sym]}else if(u.type==="budget")pf.budget=u.b;else if(u.type==="memo")(pf.memo[u.sym]=pf.memo[u.sym]||[]).push(u.m);
  pfSave();drawPf("元に戻しました。")}
 function fldNum(id,label,val,ph,unit,extra=""){return`<label class="fld"><span>${label}${unit?`<span class="hint" style="font-weight:400">（${unit}）</span>`:""}</span><input id="${id}" inputmode="decimal" autocomplete="off" value="${ok(val)?val:""}" placeholder="${ph||""}" ${extra}></label>`}
 function drawPfAdd(){const box=$("pfadd");if(!box)return;const f=pfForm,syms=[...new Set(wl.concat(pf.tx.map(t=>t.sym)))];
@@ -1185,8 +1214,7 @@ function pfExitForm(){for(const el of document.querySelectorAll('[id^="pfx-"]'))
  <label class="fld"><span>ランクがこれ以下になったら</span><select id="pxrk"><option value="">使わない</option>${RANKS.slice(1).map(k=>`<option value="${k}" ${c.rank===k?"selected":""}>${k} 以下</option>`).join("")}</select></label>
  <label class="switch"><span>理論株価の中央値に届いたら</span><input type="checkbox" id="pxfr" ${c.fair?"checked":""}></label>
  <label class="fld"><span>見直す日</span><input id="pxdue" type="date" value="${esc(c.due||"")}"></label>
- <label class="fld"><span>買った理由（メモ）</span><textarea id="pxwhy" rows="2" style="width:100%;border:1px solid var(--ctl);background:var(--card);border-radius:10px;padding:10px;font-size:16px">${esc(c.why||"")}</textarea></label>
- <label class="fld"><span>売る条件のメモ</span><textarea id="pxsell" rows="2" style="width:100%;border:1px solid var(--ctl);background:var(--card);border-radius:10px;padding:10px;font-size:16px">${esc(c.sell||"")}</textarea></label>
+ <p class="hint" style="margin:0 0 6px">理由や考えは、下の「メモ」に日付つきで残せます。</p>
  <div class="row"><button class="btn" id="pxsave">この条件で保存</button>${pf.exit[sym]?`<button class="btn danger" id="pxdel">条件を消す</button>`:""}<button class="btn" id="pxcancel">閉じる</button></div><div id="pxst" class="status"></div></div>`;
  const rel=(id,hid)=>{const v=num($(id).value),e=$(hid);e.textContent=ok(v)&&ok(avg)&&avg>0&&!pf.hide?`平均の買値（${fp(avg,ccy)}）から ${pcs((v/avg-1)*100)}`:""};
  $("pxtp").oninput=()=>rel("pxtp","pxtph");$("pxsl").oninput=()=>rel("pxsl","pxslh");rel("pxtp","pxtph");rel("pxsl","pxslh");
@@ -1196,11 +1224,11 @@ function pfExitForm(){for(const el of document.querySelectorAll('[id^="pfx-"]'))
   if(sl!==null&&!(sl>0))return status("pxst","損切りの値段は0より大きい数にしてください。",true);
   if(tp!==null&&sl!==null&&tp<=sl)return status("pxst","利益を確定する値段は、損切りの値段より高くしてください。",true);
   if(sc0!==null&&(sc0<0||sc0>100))return status("pxst","点数は0から100の間で入れてください。",true);
-  const n={tp,sl,score:sc0,rank:$("pxrk").value||null,fair:$("pxfr").checked,due:$("pxdue").value||null,why:$("pxwhy").value.trim().slice(0,500),sell:$("pxsell").value.trim().slice(0,500)};
+  const n={tp,sl,score:sc0,rank:$("pxrk").value||null,fair:$("pxfr").checked,due:$("pxdue").value||null};
   for(const k in n)if(n[k]===null||n[k]===""||n[k]===false)delete n[k];
   pfUndo={type:"exit",sym,c:pf.exit[sym]?{...pf.exit[sym]}:null};if(Object.keys(n).length)pf.exit[sym]=n;else delete pf.exit[sym];pfSave();pfExitOpen=null;pfOpen[sym]=true;
   drawPf(`${short(sym)}の売る条件を保存しました。`);if(pfNeedsStock(n))loadPf(false)};
- if($("pxdel"))$("pxdel").onclick=()=>{if(!confirm(`${short(sym)}の売る条件とメモを消します。すぐ後なら「元に戻す」で戻せます。消しますか？`))return;
+ if($("pxdel"))$("pxdel").onclick=()=>{if(!confirm(`${short(sym)}の売る条件を消します（メモは残ります）。すぐ後なら「元に戻す」で戻せます。消しますか？`))return;
   pfUndo={type:"exit",sym,c:{...pf.exit[sym]}};delete pf.exit[sym];pfSave();pfExitOpen=null;drawPf(`${short(sym)}の売る条件を消しました。`)}}
 function drawPfCalc(sm){const box=$("pfcalc");if(!box)return;const st=pfCalcSt,syms=[...new Set(sm.syms.map(s=>s.sym).concat(wl))];
  box.innerHTML=`<label class="fld"><span>銘柄</span><select id="pcsym"><option value="">選んでください</option>${syms.map(s=>`<option value="${esc(s)}" ${st.sym===s?"selected":""}>${esc(short(s))}　${esc(pfName(s))}</option>`).join("")}</select></label>
