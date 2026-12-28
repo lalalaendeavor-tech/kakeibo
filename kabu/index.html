@@ -37,6 +37,11 @@ h2{font-size:17px;margin:18px 4px 6px;font-weight:800}
 .sugg{background:var(--card);border-radius:12px;margin-top:6px;overflow:hidden}
 .sugg button{display:flex;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 14px;gap:10px;align-items:baseline;min-height:48px;cursor:pointer}
 .sugg b{min-width:4.2em}
+.srow{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:4px 8px 4px 0}
+.srow .sgo{flex:1;min-width:0;display:block;text-align:start;border:0;background:none;padding:8px 6px 8px 14px;min-height:48px;cursor:pointer;color:inherit;font:inherit}
+.srow .sgo span{display:block}
+.srow .sact{min-height:44px;min-width:44px;padding:0 10px;font-size:14px;white-space:nowrap}
+.srow .sact[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .stock{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;text-align:start;border:0;background:var(--card);border-radius:14px;padding:12px 14px;margin:8px 0;box-shadow:0 1px 2px rgba(0,0,0,.06);cursor:pointer}
 .stock .nm{font-weight:700;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stock .cd{font-size:13px;color:var(--mut)}
@@ -254,23 +259,60 @@ function renderHome(){setTitle("株価判定");$("refresh").hidden=false;
  $("main").innerHTML=`<div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
  <input id="q" type="search" placeholder="社名かコード（トヨタ、7203、AAPL）" autocomplete="off" enterkeyhint="search" aria-label="銘柄を検索"></div>
  <div id="sugg" class="sugg"></div>
+ <div id="hhist"></div>
  <div id="pfhome"></div>
  <h2 style="margin:14px 4px 6px">ウォッチリスト</h2>
  <div class="seg" id="hmode" style="margin:0 2px 6px">${[["list","リスト"],["heat","ヒートマップ"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${homeMode===k}">${l}</button>`).join("")}</div>
  <div id="pfalert"></div><div id="hst" class="status"></div><div id="wlist"></div>
  <p class="hint" style="margin:8px 4px">銘柄を押すと詳しい判定を開きます。詳細画面の ☆ でウォッチリストに入れたり外したりできます。</p>`;
  const q=$("q");
- q.addEventListener("input",()=>{clearTimeout(suggTimer);suggTimer=setTimeout(()=>suggest(q.value),280)});
- q.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const v=q.value.trim();if(v&&looksCode(v))openDetail(norm(v));else suggest(v)}});
+ q.addEventListener("input",e=>{if(e.isComposing)return;clearTimeout(suggTimer);suggTimer=setTimeout(()=>suggest(q.value),280)});
+ q.addEventListener("compositionend",()=>{clearTimeout(suggTimer);suggTimer=setTimeout(()=>suggest(q.value),120)});
+ q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();const v=q.value.trim();if(v&&looksCode(v))openDetail(norm(v));else suggest(v)}});
  for(const b of $("hmode").querySelectorAll("button"))b.onclick=()=>{homeMode=b.dataset.k;S.set("homeMode",homeMode);for(const x of $("hmode").querySelectorAll("button"))x.setAttribute("aria-pressed",x.dataset.k===homeMode);drawWatch()};
- pfHomeLine();drawWatch();loadWatch(false)}
+ drawHist();pfHomeLine();drawWatch();loadWatch(false)}
 async function suggest(v){const box=$("sugg");if(!box)return;v=v.trim();if(!v){box.innerHTML="";return}
- let html="";if(looksCode(v)){const t=norm(v);html+=`<button data-open="${esc(t)}"><b>${esc(short(t))}</b><span>このコードで判定する</span></button>`}
- box.innerHTML=html+`<button disabled><span class="hint"><span class="spin"></span>検索中…</span></button>`;
- try{const j=await api({action:"search",q:v});if($("q")?.value.trim()!==v)return;
-  html+=(j.results||[]).slice(0,8).map(x=>`<button data-open="${esc(x.symbol)}"><b>${esc(short(x.symbol))}</b><span>${esc(x.name)}<span class="hint">　${esc(x.exchange)}</span></span></button>`).join("");
-  box.innerHTML=html||`<button disabled><span class="hint">見つかりませんでした</span></button>`}catch(e){box.innerHTML=html+`<button disabled><span class="hint">${esc(e.message)}</span></button>`}
- bindOpen(box)}
+ const head=looksCode(v)?[{symbol:norm(v),name:"このコードで判定する",exchange:"",code:true}]:[];
+ box.innerHTML=srowsHtml(head)+`<div class="hint" style="padding:12px 14px"><span class="spin"></span>検索中…</div>`;bindSrows(box,"home");
+ try{const res=await searchNames(v);if($("q")?.value.trim()!==v)return;const all=head.concat(res.filter(x=>!head.some(h=>h.symbol===x.symbol)));
+  box.innerHTML=all.length?srowsHtml(all)+(res.length?"":`<div class="hint" style="padding:10px 14px">名前では見つかりませんでした。</div>`):`<div class="hint" style="padding:12px 14px">見つかりませんでした。社名の一部（例：トヨタ、三菱UFJ、アップル）か、コード（例：7203、AAPL）で試してください。</div>`;bindSrows(box,"home")}
+ catch(e){box.innerHTML=srowsHtml(head)+`<div class="hint" style="padding:12px 14px">${esc(e.message)}</div>`;bindSrows(box,"home")}}
+/* 名前・コードの検索（ホームと持ち株で共通） */
+const searchCache={};
+async function searchNames(v){v=String(v||"").trim();if(!v)return[];if(searchCache[v]&&Date.now()-searchCache[v].at<600e3)return searchCache[v].r;
+ const j=await api({action:"search",q:v});const r=(j.results||[]).filter(x=>x&&x.symbol);searchCache[v]={at:Date.now(),r};return r}
+const mktLabel=(sym,ex)=>ex||(mktOf(sym)==="JP"?"東証":"米国");
+const pfHolds=()=>new Set(pfBuild(pf.tx).holds.filter(h=>h.q>0).map(h=>h.sym));
+function srowsHtml(list,opt={}){const held=pfHolds();return list.map(x=>{const sym=x.symbol,inW=wl.includes(sym),inP=held.has(sym);
+ return`<div class="srow"><button class="sgo" data-sgo="${esc(sym)}" data-sname="${esc(x.code?"":x.name||"")}" data-sex="${esc(x.exchange||"")}"><b style="display:block">${esc(x.code?x.name:(x.name||pfName(sym)))}</b><span class="hint">${esc(short(sym))}・${esc(mktLabel(sym,x.exchange))}${opt.when&&x.at?`・${esc(histWhen(x.at))}`:""}</span></button>
+ ${opt.pick?"":`<button class="btn sact" data-swl="${esc(sym)}" aria-pressed="${inW}" aria-label="${esc(short(sym))}を${inW?"ウォッチリストから外す":"ウォッチリストに入れる"}">${inW?"★ ウォッチ中":"☆ ウォッチ"}</button>
+ <button class="btn sact" data-spf="${esc(sym)}" aria-label="${esc(short(sym))}を持ち株として記録する">${inP?"持ち株を足す":"＋ 持ち株"}</button>`}
+ ${opt.del?`<button class="btn sact" data-shdel="${esc(sym)}" aria-label="${esc(short(sym))}を履歴から消す">×</button>`:""}</div>`}).join("")}
+function bindSrows(root,ctx,onPick){
+ for(const b of root.querySelectorAll("[data-sgo]"))b.onclick=()=>{const sym=b.dataset.sgo;histAdd(sym,b.dataset.sname,b.dataset.sex);if(onPick)onPick(sym,b.dataset.sname);else openDetail(sym)};
+ for(const b of root.querySelectorAll("[data-swl]"))b.onclick=()=>{const sym=b.dataset.swl,on=!wl.includes(sym);if(on)wl.push(sym);else wl=wl.filter(x=>x!==sym);S.set("wl",wl);saveDb();histAdd(sym);
+  for(const x of document.querySelectorAll(`[data-swl="${CSS.escape(sym)}"]`)){x.setAttribute("aria-pressed",on);x.textContent=on?"★ ウォッチ中":"☆ ウォッチ";x.setAttribute("aria-label",`${short(sym)}を${on?"ウォッチリストから外す":"ウォッチリストに入れる"}`)}
+  toast(on?`${short(sym)}をウォッチリストに入れました。もう一度押すと外せます。`:`${short(sym)}をウォッチリストから外しました。`);if(view==="home"){drawWatch();if(on)loadWatch(false)}};
+ for(const b of root.querySelectorAll("[data-spf]"))b.onclick=()=>{const sym=b.dataset.spf;histAdd(sym);pfStartAdd(sym)};
+ for(const b of root.querySelectorAll("[data-shdel]"))b.onclick=()=>{histDel(b.dataset.shdel)}}
+function pfStartAdd(sym){pfForm.sym=sym;pfForm.side="buy";pfForm.qty=null;pfForm.price=null;pfAddOpen=true;history.replaceState(null,"");go("pf");
+ setTimeout(()=>{const box=$("pfaddbox");if(box){box.open=true;box.scrollIntoView({block:"start"})}const q=$("pfqty");if(q)q.focus({preventScroll:true});toast(`${short(sym)}を選びました。株数と買値を入れて「この記録を足す」を押してください。`)},80)}
+/* 検索の履歴：この端末の中だけ。新しい順に最大30件 */
+const HIST_MAX=30;let hist=S.get("hist",[]);if(!Array.isArray(hist))hist=[];hist=hist.filter(h=>h&&typeof h.sym==="string"&&looksCode(h.sym)).slice(0,HIST_MAX);
+let histUndo=null,histShow=8,pfSugDraw=()=>{};
+function histAdd(sym,name,ex){sym=norm(sym);if(!sym||!looksCode(sym))return;const old=hist.find(h=>h.sym===sym);hist=hist.filter(h=>h.sym!==sym);
+ hist.unshift({sym,name:name||(old&&old.name)||"",ex:ex||(old&&old.ex)||"",at:Date.now()});hist=hist.slice(0,HIST_MAX);S.set("hist",hist)}
+function histDel(sym){const i=hist.findIndex(h=>h.sym===sym);if(i<0)return;histUndo={type:"one",i,h:hist[i]};hist.splice(i,1);S.set("hist",hist);drawHist();if($("pfsug"))pfSugDraw();toast(`${short(sym)}を履歴から消しました。`,()=>histDoUndo(),5000)}
+function histClear(){if(!hist.length)return;if(!confirm(`検索の履歴（${hist.length}件）をすべて消します。すぐ後なら「元に戻す」で戻せます。消しますか？`))return;histUndo={type:"all",list:hist.slice()};hist=[];S.set("hist",hist);drawHist();if($("pfsug"))pfSugDraw();toast("検索の履歴をすべて消しました。",()=>histDoUndo(),6000)}
+function histDoUndo(){if(!histUndo)return;const u=histUndo;histUndo=null;if(u.type==="all")hist=u.list;else if(!hist.some(h=>h.sym===u.h.sym))hist.splice(Math.min(u.i,hist.length),0,u.h);S.set("hist",hist);drawHist();if($("pfsug"))pfSugDraw();toast("元に戻しました。")}
+function histWhen(at){const d=Date.now()-at;if(d<60e3)return"たった今";if(d<3600e3)return`${Math.floor(d/60e3)}分前`;if(d<86400e3)return`${Math.floor(d/3600e3)}時間前`;return new Date(at).toLocaleDateString("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric"})}
+const histRows=()=>hist.map(h=>({symbol:h.sym,name:h.name||pfName(h.sym),exchange:h.ex,at:h.at}));
+function drawHist(){const box=$("hhist");if(!box)return;if(!hist.length){box.innerHTML="";return}const rows=histRows(),show=rows.slice(0,histShow);
+ box.innerHTML=`<details ${S.get("histOpen",true)?"open":""} id="hhd" style="margin-top:10px"><summary style="min-height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;font-weight:700"><span>最近調べた銘柄（${rows.length}）</span><span class="hint" style="font-weight:400">押すと開く・閉じる</span></summary>
+ <div class="sugg" style="margin-top:2px">${srowsHtml(show,{when:true,del:true})}</div>
+ <div class="row" style="margin-top:6px">${rows.length>show.length?`<button class="btn" id="hmore">もっと見る（あと${rows.length-show.length}件）</button>`:""}<button class="btn" id="hclr">履歴をすべて消す</button></div>
+ <p class="hint" style="margin:4px 4px 0">銘柄を開いたり選んだりすると、新しい順に${HIST_MAX}件まで残ります。この端末の中だけに保存します。</p></details>`;
+ bindSrows(box,"home");$("hhd").ontoggle=e=>S.set("histOpen",e.target.open);if($("hmore"))$("hmore").onclick=()=>{histShow+=10;drawHist()};$("hclr").onclick=histClear}
 function drawWatch(){const box=$("wlist");if(!box)return;
  if(!wl.length){box.innerHTML=`<div class="empty">ウォッチリストは空です。上の検索から銘柄を開き、☆を押すと入ります。</div>`;return}
  if(homeMode==="heat"){box.innerHTML=heatmapHtml();bindHeat();bindOpen(box);return}
@@ -292,7 +334,7 @@ function isOpen(mk){const tz=mk==="JP"?"Asia/Tokyo":"America/New_York";
 
 /* ================= 詳細 ================= */
 const COLORS=["#c0002a","#c2410c","#b45309","#1d4ed8","#0a7d3b"];
-async function openDetail(tk,force){tk=norm(tk);if(!tk)return;detailSym=tk;if(view!=="detail"){history.pushState({v:"detail"},"");}view="detail";
+async function openDetail(tk,force){tk=norm(tk);if(!tk)return;detailSym=tk;histAdd(tk);if(view!=="detail"){history.pushState({v:"detail"},"");}view="detail";
  setTitle(short(tk),true);$("refresh").hidden=false;scrollTo(0,0);
  if(db[tk]&&db[tk].d&&!force){drawDetail(tk);if(!db[tk].d.history||Date.now()-db[tk].at>STOCK_TTL)loadDetail(tk,false);else{getQuotes([tk]).then(()=>{if(detailSym===tk&&view==="detail")drawDetail(tk)}).catch(()=>{})}}
  else{$("main").innerHTML=`<div class="status"><span class="spin"></span>${esc(short(tk))} を読み込み中…</div>`;loadDetail(tk,force)}}
@@ -726,6 +768,7 @@ function renderGuide(){setTitle("用語と点数");$("refresh").hidden=true;
   <dt>単元・単元未満株</dt><dd>日本株はふつう100株（1単元）単位で売り買いします。証券会社によっては1株から買える「単元未満株」もあります。</dd>
   <dt>為替の換算</dt><dd>ドル建ての金額 × 1ドルが何円か（Yahoo Financeのドル円の値）。為替が取れないときは、円とドルを合わせた合計を出しません。</dd>
   <dt>メモ</dt><dd>持っている銘柄ごとに、買った理由・売る条件・気づいたことなどを書いた日つきで残せます。後から何件でも足せます。</dd>
+  <dt>検索の履歴</dt><dd>銘柄を開いたり、検索の候補から選んだりすると、新しい順に30件まで残ります。ホームの「最近調べた銘柄」と、持ち株の「名前かコードで探す」で使えます。1件ずつ（×）でも、全部まとめてでも消せ、すぐ後なら「元に戻す」で戻せます。この端末の中だけに保存し、書き出すファイルにも入ります。</dd>
   <dt>CSV・スクショからの読み込み</dt><dd>証券会社で保存した保有銘柄の一覧（CSV）や、スクショから写真アプリでコピーした文字から、株数と買値をまとめて「買った」記録に足します。どの列が何かや読み取った数字は、取り込む前に画面で確かめて直せます。ファイルや文字はこの端末の中だけで読み、外へは送りません。すでに記録がある銘柄は、二重にならないよう外せます。</dd>
   <dt>投資日記</dt><dd>日付ごとに書きためる記録です。銘柄を選んで書くとその銘柄のメモにもなり、「全体の日記」には相場のようすやふり返りを書けます。売り買いの記録も同じ日に並ぶので、そのとき何を考えて売り買いしたかを後から見直せます。過去の日付でも書けます（先の日付は不可）。</dd>
   <dt>逆指値</dt><dd>証券会社に「この値段まで下がったら売る」などと先に出しておく注文。このアプリの売る条件は注文ではなく、開いたときに知らせるだけです。</dd></dl>
@@ -940,7 +983,7 @@ const CACHE_KEYS=["db","quotes","findRes"];
 function myKeys(){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith("kabu2."))out.push(k)}}catch(e){}return out}
 let importUndo=null;
 function drawData(msg,err){const box=$("dataBox");if(!box)return;const canShare=!!navigator.share;
- box.innerHTML=`<p style="margin-top:0">このアプリのデータ（ウォッチリスト、持ち株の記録と予算、設定、タブの並び、表示のモード、自分の評価軸、株価の一時保存）は、<b>この端末のこのブラウザの中だけ</b>に保存しています。サーバーには送りません。</p>
+ box.innerHTML=`<p style="margin-top:0">このアプリのデータ（ウォッチリスト、持ち株の記録と予算、投資日記、検索の履歴、設定、タブの並び、表示のモード、自分の評価軸、株価の一時保存）は、<b>この端末のこのブラウザの中だけ</b>に保存しています。サーバーには送りません。</p>
  <ul style="margin:4px 0;padding-left:1.2em;font-size:14px"><li>ほかの人がURLを開くと、その人の端末で、何も登録されていない状態（見本の9銘柄）から始まります。あなたのデータは見えません。</li>
  <li>株価を取りに行くとき、サーバー関数に送るのは銘柄コードだけです。アクセスの記録（日時・銘柄コード・接続元など）は、サーバーの通常の記録として一定期間残ることがあります。</li>
  <li>iPhoneでは、ホーム画面から開いたアプリとSafariで開いたページで保存場所が分かれることがあります。</li>
@@ -970,7 +1013,7 @@ function drawData(msg,err){const box=$("dataBox");if(!box)return;const canShare=
   sessionStorage.setItem("kabu2.importUndo",JSON.stringify(importUndo));location.reload()};
  if($("dundo"))$("dundo").onclick=()=>{for(const k of myKeys())localStorage.removeItem(k);for(const[k,v]of Object.entries(importUndo))localStorage.setItem(k,v);sessionStorage.removeItem("kabu2.importUndo");location.reload()};
  $("clr").onclick=()=>{db={};quotes={};findRes=null;S.set("db",db);S.set("quotes",quotes);S.set("findRes",null);status("dst2","株価の一時保存を消しました（ウォッチリストと設定は残ります）。")};
- $("dall").onclick=()=>{if(!confirm("この端末の株価判定アプリのデータ（ウォッチリスト、持ち株の記録と予算、設定、自分の評価軸を含む）をすべて消して、はじめの状態に戻します。元に戻せません。先に「ファイルに書き出す」で控えを取れます。消しますか？"))return;
+ $("dall").onclick=()=>{if(!confirm("この端末の株価判定アプリのデータ（ウォッチリスト、持ち株の記録と予算、投資日記、検索の履歴、設定、自分の評価軸を含む）をすべて消して、はじめの状態に戻します。元に戻せません。先に「ファイルに書き出す」で控えを取れます。消しますか？"))return;
   for(const k of myKeys())localStorage.removeItem(k);location.reload()}}
 try{const u=sessionStorage.getItem("kabu2.importUndo");if(u)importUndo=JSON.parse(u)}catch(e){}
 
@@ -1247,7 +1290,7 @@ function drawPfAdd(){const box=$("pfadd");if(!box)return;const f=pfForm,syms=[..
  box.innerHTML=`<p class="hint" style="margin:0 0 4px">買ったときと売ったときに1回ずつ入れます。同じ銘柄を何回かに分けて買ったら、その都度入れてください。平均の買値は自動で出します。</p>
  <div class="seg" id="pfside">${[["buy","買った"],["sell","売った"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${f.side===k}">${l}</button>`).join("")}</div>
  <label class="fld"><span>銘柄</span><select id="pfpick"><option value="">ウォッチリスト・持ち株から選ぶ</option>${syms.map(s=>`<option value="${esc(s)}" ${f.sym===s?"selected":""}>${esc(short(s))}　${esc(pfName(s))}</option>`).join("")}</select></label>
- <label class="fld"><span>または銘柄コードを入れる</span><input id="pfsym" autocomplete="off" autocapitalize="characters" value="${esc(f.sym?short(f.sym):"")}" placeholder="例：7203、AAPL"></label><div id="pfsymst" class="hint" style="margin:-4px 0 6px"></div>
+ <label class="fld"><span>または名前かコードで探す</span><input id="pfsym" type="search" autocomplete="off" autocapitalize="characters" enterkeyhint="search" value="${esc(f.sym?short(f.sym):"")}" placeholder="例：トヨタ、7203、アップル、AAPL"></label><div id="pfsymst" class="hint" style="margin:-4px 0 6px" aria-live="polite"></div><div id="pfsug" class="sugg" style="margin:0 0 8px"></div>
  ${fldNum("pfqty","株数",f.qty,"例：100","株")}
  <p class="hint" id="pfqtyh" style="margin:-6px 0 6px"></p>
  ${fldNum("pfprice","1株の値段（約定した値段）",f.price,"例："+(f.sym&&ccyOf(f.sym)==="USD"?"190.50":"2500"),f.sym?(ccyOf(f.sym)==="JPY"?"円":"ドル"):"円かドル")}
@@ -1256,6 +1299,7 @@ function drawPfAdd(){const box=$("pfadd");if(!box)return;const f=pfForm,syms=[..
  <button class="btn" id="pfsave" style="width:100%">この記録を足す</button><div id="pfast" class="status"></div>`;
  const keep=()=>{f.sym=norm($("pfsym").value);f.qty=num($("pfqty").value);f.price=num($("pfprice").value);f.date=$("pfdate").value;f.acct=$("pfacct").value};
  const symInfo=async()=>{const s=norm($("pfsym").value),st=$("pfsymst"),qh=$("pfqtyh");if(!s){st.textContent="";qh.textContent="";return}
+  if(!looksCode($("pfsym").value)){st.textContent="下の候補から銘柄を選んでください。";qh.textContent="";return}
   const jp=ccyOf(s)==="JPY";qh.textContent=jp?"日本株：100株単位でも、1株単位（単元未満株）でも入れられます。小数は入れられません。":"米国株：1株単位。小数の株（例：0.5）も入れられます。";
   const lbl=$("pfprice").closest("label").querySelector(".hint");if(lbl)lbl.textContent=`（${jp?"円":"ドル"}）`;
   if(quotes[s]&&quotes[s].q&&ok(quotes[s].q.price)){st.textContent=`${pfName(s)}・今の株価 ${fp(quotes[s].q.price,jp?"JPY":"USD")}`;return}
@@ -1263,9 +1307,22 @@ function drawPfAdd(){const box=$("pfadd");if(!box)return;const f=pfForm,syms=[..
   st.textContent=quotes[s]&&quotes[s].q&&ok(quotes[s].q.price)?`${pfName(s)}・今の株価 ${fp(quotes[s].q.price,jp?"JPY":"USD")}`:"⚠ この銘柄の株価が見つかりません。コードを確かめてください（日本株は4けたの数字）。"};
  for(const b of $("pfside").querySelectorAll("button"))b.onclick=()=>{keep();f.side=b.dataset.k;for(const x of $("pfside").querySelectorAll("button"))x.setAttribute("aria-pressed",x.dataset.k===f.side)};
  $("pfpick").onchange=e=>{if(e.target.value){$("pfsym").value=short(e.target.value);symInfo()}};
- $("pfsym").onchange=symInfo;if(f.sym)symInfo();
+ let sugT=null;const pick=(sym)=>{$("pfsym").value=short(sym);f.sym=sym;$("pfsug").innerHTML="";const pp=$("pfpick");if(pp)pp.value=[...pp.options].some(o=>o.value===sym)?sym:"";symInfo();const q=$("pfqty");if(q)q.focus({preventScroll:true})};
+ pfSugDraw=async()=>{const box=$("pfsug"),inp=$("pfsym");if(!box||!inp)return;const v=inp.value.trim();
+  if(!v||document.activeElement!==inp&&!box.dataset.keep){if(!v&&hist.length&&document.activeElement===inp){box.innerHTML=`<div class="hint" style="padding:8px 14px 2px">最近調べた銘柄</div>`+srowsHtml(histRows().slice(0,6),{pick:true,when:true});bindSrows(box,"pf",pick)}else if(!v)box.innerHTML="";return}
+  const head=looksCode(v)?[{symbol:norm(v),name:`${short(norm(v))} を選ぶ`,exchange:"",code:true}]:[];
+  box.innerHTML=srowsHtml(head,{pick:true})+`<div class="hint" style="padding:10px 14px"><span class="spin"></span>探しています…</div>`;bindSrows(box,"pf",pick);
+  try{const r=await searchNames(v);if(inp.value.trim()!==v)return;const all=head.concat(r.filter(x=>!head.some(h=>h.symbol===x.symbol)));
+   box.innerHTML=all.length?srowsHtml(all,{pick:true}):`<div class="hint" style="padding:10px 14px">見つかりませんでした。社名の一部かコードで試してください。</div>`;bindSrows(box,"pf",pick)}
+  catch(e){box.innerHTML=`<div class="hint" style="padding:10px 14px">${esc(e.message)}</div>`}};
+ $("pfsym").oninput=e=>{if(e.isComposing)return;clearTimeout(sugT);$("pfsymst").textContent="";sugT=setTimeout(pfSugDraw,280)};
+ $("pfsym").addEventListener("compositionend",()=>{clearTimeout(sugT);sugT=setTimeout(pfSugDraw,120)});
+ $("pfsym").onfocus=()=>{if(!$("pfsym").value.trim())pfSugDraw()};
+ $("pfsym").onchange=()=>{if(looksCode($("pfsym").value))symInfo()};
+ $("pfsym").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();clearTimeout(sugT);pfSugDraw()}};
+ if(f.sym)symInfo();
  $("pfsave").onclick=()=>{keep();const s=f.sym,q=f.qty,p=f.price;
-  if(!s||!looksCode(s))return status("pfast","銘柄コードを入れてください。",true);
+  if(!s||!looksCode($("pfsym").value||short(s)))return status("pfast",$("pfsym").value.trim()?"名前で探したときは、下の候補から銘柄を選んでください。":"銘柄を選ぶか、名前かコードで探してください。",true);
   if(!ok(q)||q<=0)return status("pfast","株数は0より大きい数を入れてください。",true);
   if(ccyOf(s)==="JPY"&&!Number.isInteger(q))return status("pfast","日本株の株数は整数で入れてください（1株単位まで）。",true);
   if(!ok(p)||p<=0)return status("pfast","1株の値段は0より大きい数を入れてください。",true);
@@ -1357,7 +1414,7 @@ function pasteParse(text){const lines=String(text||"").normalize("NFKC").split(/
   out.push({sym:e.c.sym,name:e.c.name,qty,price,acct,off:false})});
  return{lines:lines.length,rows:out}}
 function pasteTabular(text){const ls=String(text||"").split(/\r?\n/).filter(l=>l.trim());const tab=ls.filter(l=>l.split("\t").length>=3).length;return ls.length>=2&&tab>=2?ls.map(l=>l.split("\t").map(x=>x.trim())):null}
-function pasteCheck(r){const c=impCode(r.code);if(!c)return"銘柄コード";if(!ok(r.qty)||r.qty<=0)return"株数";if(ccyOf(c.sym)==="JPY"&&!Number.isInteger(r.qty))return"株数（整数）";if(!ok(r.price)||r.price<=0)return"買値";return""}
+function pasteCheck(r){const c=impCode(r.code);if(!c)return String(r.code||"").trim()?"名前のときは候補から銘柄を選ぶか、コード":"銘柄コード";if(!ok(r.qty)||r.qty<=0)return"株数";if(ccyOf(c.sym)==="JPY"&&!Number.isInteger(r.qty))return"株数（整数）";if(!ok(r.price)||r.price<=0)return"買値";return""}
 function pasteWarn(r,have){if(r.off)return"";const bad=pasteCheck(r),c=impCode(r.code);return(bad?`<p style="margin:4px 0 0;color:var(--bad);font-weight:700">⚠ ${bad}を入れてください</p>`:"")+(c&&have.has(c.sym)?`<p class="hint" style="margin:4px 0 0">⚠ この銘柄はすでに記録があります。取り込むと株数が二重になります。</p>`:"")}
 function drawPfPaste(){const box=$("pfpaste");if(!box)return;const P=pfPaste;
  let h=`<details ${P?"open":""}><summary style="min-height:44px;display:flex;align-items:center;font-weight:700">スクショの文字を貼り付けて読み込む</summary>
@@ -1370,9 +1427,10 @@ function drawPfPaste(){const box=$("pfpaste");if(!box)return;const P=pfPaste;
   else h+=`<p style="margin:10px 0 4px;font-weight:700">読み取った内容（${P.rows.length}件）</p><p class="hint" style="margin:0 0 6px">空いている欄や違う数字は直してください。株数と買値は「株」や「取得単価」の文字の近くから読んでいます。</p>`;
   h+=P.rows.map((r,i)=>{const bad=pasteCheck(r),c=impCode(r.code),dup=c&&have.has(c.sym);return`<div class="card" style="margin:6px 0;padding:10px;${r.off?"opacity:.55":""}">
    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(c?short(c.sym):"コード未入力")} ${esc((r.name||(c?pfName(c.sym):"")).slice(0,16))}</b><label class="hint" style="display:flex;align-items:center;gap:6px;min-height:44px"><input type="checkbox" data-pfoff="${i}" ${r.off?"checked":""}>取り込まない</label></div>
-   <div class="row" style="gap:6px"><label class="fld" style="flex:1;margin:0"><span>コード</span><input data-pfe="${i}|code" value="${esc(r.code||"")}" autocomplete="off" autocapitalize="characters"></label>
+   <div class="row" style="gap:6px"><label class="fld" style="flex:1;margin:0"><span>コードか名前</span><input data-pfe="${i}|code" value="${esc(r.code||"")}" autocomplete="off" autocapitalize="characters" placeholder="例：7203、トヨタ"></label>
    <label class="fld" style="flex:1;margin:0"><span>株数</span><input data-pfe="${i}|qty" inputmode="decimal" value="${ok(r.qty)?r.qty:""}"></label>
    <label class="fld" style="flex:1;margin:0"><span>買値（${c&&ccyOf(c.sym)==="USD"?"ドル":"円"}）</span><input data-pfe="${i}|price" inputmode="decimal" value="${ok(r.price)?r.price:""}"></label></div>
+   <div class="sugg" id="pfps-${i}" style="margin:4px 0 0"></div>
    <label class="fld" style="margin:6px 0 0"><span>口座</span><select data-pfe="${i}|acct">${Object.entries(PF_ACCT).map(([k,l])=>`<option value="${k}" ${(r.acct||P.acct)===k?"selected":""}>${l}</option>`).join("")}</select></label>
    <div id="pfpw-${i}">${pasteWarn(r,have)}</div></div>`}).join("");
   const use=P.rows.filter(r=>!r.off),bad=use.filter(r=>pasteCheck(r));
@@ -1389,7 +1447,12 @@ function drawPfPaste(){const box=$("pfpaste");if(!box)return;const P=pfPaste;
   const r=pasteParse(t);pfPaste={text:t,lines:r.lines,rows:r.rows.map(x=>({code:short(x.sym),name:x.name,qty:x.qty,price:x.price,acct:x.acct,off:false})),acct:"tokutei",date:jstToday()};drawPfPaste()};
  if(!P||!P.rows)return;
  const have=new Set(pf.tx.map(t=>t.sym));const refresh=()=>{const use=P.rows.filter(r=>!r.off),bad=use.filter(r=>pasteCheck(r));const b=$("pfpok");if(b){b.disabled=!(use.length&&!bad.length);b.textContent=`この内容で取り込む（${use.length}件）`}const w=$("pfpbad");if(w)w.hidden=!bad.length;P.rows.forEach((r,i)=>{const e=$("pfpw-"+i);if(e)e.innerHTML=pasteWarn(r,have)})};
- for(const el of box.querySelectorAll("[data-pfe]")){const[i,k]=el.dataset.pfe.split("|");const up=()=>{const r=P.rows[+i];if(k==="qty"||k==="price")r[k]=impNum(el.value);else r[k]=el.value;refresh()};el.oninput=up;el.onchange=up}
+ const sT={};const nameSearch=async(i,el)=>{const v=el.value.trim(),sb=$("pfps-"+i);if(!sb)return;if(!v||looksCode(v)){sb.innerHTML="";return}
+  sb.innerHTML=`<div class="hint" style="padding:8px 14px"><span class="spin"></span>探しています…</div>`;
+  try{const r=await searchNames(v);if(el.value.trim()!==v)return;sb.innerHTML=r.length?`<div class="hint" style="padding:6px 14px 0">合う銘柄を選んでください</div>`+srowsHtml(r.slice(0,6),{pick:true}):`<div class="hint" style="padding:8px 14px">見つかりませんでした。</div>`;
+   bindSrows(sb,"paste",(sym,name)=>{const row=P.rows[+i];row.code=short(sym);if(name)row.name=name;drawPfPaste()})}catch(e){sb.innerHTML=`<div class="hint" style="padding:8px 14px">${esc(e.message)}</div>`}};
+ for(const el of box.querySelectorAll("[data-pfe]")){const[i,k]=el.dataset.pfe.split("|");const up=e=>{const r=P.rows[+i];if(k==="qty"||k==="price")r[k]=impNum(el.value);else r[k]=el.value;refresh();
+  if(k==="code"&&!(e&&e.isComposing)){clearTimeout(sT[i]);sT[i]=setTimeout(()=>nameSearch(i,el),300)}};el.oninput=up;el.onchange=up;if(k==="code")el.addEventListener("compositionend",()=>{clearTimeout(sT[i]);sT[i]=setTimeout(()=>nameSearch(i,el),120)})}
  for(const el of box.querySelectorAll("[data-pfoff]"))el.onchange=()=>{P.rows[+el.dataset.pfoff].off=el.checked;drawPfPaste()};
  $("pfpadd").onclick=()=>{P.rows.push({code:"",name:"",qty:null,price:null,acct:null,off:false});drawPfPaste()};
  $("pfpd").onchange=e=>{P.date=e.target.value};$("pfpx").onclick=()=>{pfPaste=null;drawPfPaste()};
