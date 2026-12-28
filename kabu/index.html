@@ -987,7 +987,7 @@ let importUndo=null;
 function drawData(msg,err){const box=$("dataBox");if(!box)return;const canShare=!!navigator.share;
  box.innerHTML=`<p style="margin-top:0">このアプリのデータ（ウォッチリスト、持ち株の記録と予算、投資日記、検索の履歴、設定、タブの並び、表示のモード、自分の評価軸、株価の一時保存）は、<b>この端末のこのブラウザの中だけ</b>に保存しています。サーバーには送りません。</p>
  <ul style="margin:4px 0;padding-left:1.2em;font-size:14px"><li>ほかの人がURLを開くと、その人の端末で、何も登録されていない状態（見本の9銘柄）から始まります。あなたのデータは見えません。</li>
- <li>株価を取りに行くとき、サーバー関数に送るのは銘柄コードだけです。アクセスの記録（日時・銘柄コード・接続元など）は、サーバーの通常の記録として一定期間残ることがあります。</li>
+ <li>株価を取りに行くとき、サーバー関数に送るのは銘柄コードだけです。銘柄を検索するときは、検索欄に入れた社名やコードを送ります。検索の履歴は送りません。アクセスの記録（日時・銘柄コード・接続元など）は、サーバーの通常の記録として一定期間残ることがあります。</li>
  <li>iPhoneでは、ホーム画面から開いたアプリとSafariで開いたページで保存場所が分かれることがあります。</li>
  <li>1台を何人かで使う場合は、データは分かれません。</li></ul>
  <p style="margin:14px 0 4px;font-weight:700">ほかの人に渡す</p><p class="hint" style="margin:0 0 6px">渡すのはこのURLだけです。URLに個人のデータは入っていません。</p>
@@ -1032,7 +1032,7 @@ function renderSettings(){setTitle("設定");$("refresh").hidden=true;
  ${[["per","PER（倍・低いほど◎）"],["pbr","PBR（倍・低いほど◎）"],["roe","ROE（%）"],["opm","営業利益率（%）"],["gr","売上成長率（%）"],["de","負債÷自己資本（%・低いほど◎）"],["div","配当利回り（%）"]].map(([k,l])=>`<tr><td>${l}</td><td>${TH.JP[k].join(" / ")}</td><td>${TH.US[k].join(" / ")}</td></tr>`).join("")}</table>
  <p class="hint">4つのしきい値で 4・8・12・16・20点。データがない指標は10点。割安性＝PERとPBR、収益性＝ROEと営業利益率、成長性＝売上成長率、財務＝負債÷自己資本、配当＝利回り。70点以上がA、85点以上がS。言葉の意味は「用語」タブにあります。</p></div>
  <h2>ホーム画面に追加するには</h2><div class="card"><p style="margin:0">Safariでこのページを開き、下の共有ボタン（□に↑）→「ホーム画面に追加」を押します。アイコンから開くとアプリのように全画面で動きます。</p></div>
- <h2>データについて</h2><div class="card"><p style="margin:0" class="hint">株価・指標・業績は、Yahoo Financeの公開データを自分用のサーバー関数（Supabase）経由で取得しています。サーバー関数には銘柄コードだけを送り、ウォッチリストなどの個人のデータは送りません。株価は日本株で約20分、米国株で数分以内の遅れがあり、取引時間外は直近の終値です。AIは使っていないので、追加の費用や利用回数の消費はありません。非公式のデータのため、項目が欠けたり一時的に取得できないことがあります。株主優待の内容は、株主優待の比較サイトの公開情報（${YU_ASOF}時点）をもとにまとめたもので、自動では更新されません。</p></div>`;
+ <h2>データについて</h2><div class="card"><p style="margin:0" class="hint">株価・指標・業績は、Yahoo Financeの公開データを自分用のサーバー関数（Supabase）経由で取得しています。サーバー関数には銘柄コード（検索のときは検索欄に入れた文字）だけを送り、ウォッチリスト・持ち株・検索の履歴などの個人のデータは送りません。株価は日本株で約20分、米国株で数分以内の遅れがあり、取引時間外は直近の終値です。AIは使っていないので、追加の費用や利用回数の消費はありません。非公式のデータのため、項目が欠けたり一時的に取得できないことがあります。株主優待の内容は、株主優待の比較サイトの公開情報（${YU_ASOF}時点）をもとにまとめたもので、自動では更新されません。</p></div>`;
  for(const m of["JP","US"])for(const[k]of PDEF){const el=$(`p-${m}-${k}`);el.oninput=()=>{P[m][k]=parseFloat(el.value);$(`o-${m}-${k}`).textContent=el.value;S.set("params",P)}}
  $("fcf3").onchange=e=>{fcfMode=e.target.checked?"avg3":"latest";S.set("fcfMode",fcfMode)};
  $("resetP").onclick=()=>{P=JSON.parse(JSON.stringify(DEF));S.set("params",P);renderSettings();status("sst","初期値に戻しました。")};
