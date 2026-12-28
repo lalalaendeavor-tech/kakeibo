@@ -23,7 +23,7 @@ button,input,select{font:inherit;color:inherit}
 .top button{border:0;background:none;color:var(--red);font-weight:700;font-size:16px;padding:8px 4px;min-height:44px;cursor:pointer}
 main{max-width:760px;margin:0 auto;padding:12px 12px 24px}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
-.tabs button{flex:1;border:0;background:none;color:var(--mut);padding:8px 0 6px;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:56px;cursor:pointer}
+.tabs button{flex:1;border:0;background:none;color:var(--mut);padding:8px 0 6px;font-size:clamp(10px,2.9vw,11px);white-space:nowrap;letter-spacing:-.02em;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:56px;cursor:pointer}
 .tabs button[aria-current=true]{color:var(--red)}
 .tabs svg{width:26px;height:26px}
 .card{background:var(--card);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 1px 2px rgba(0,0,0,.06)}
@@ -104,6 +104,7 @@ svg.chart text{font-size:11px;fill:var(--mut)}
 .kv3 span{color:var(--mut);font-size:12px}
 a.btn{text-decoration:none;display:inline-flex;align-items:center;color:var(--ink)}
 .hm g{cursor:pointer}.hm text{pointer-events:none}
+.gd summary{font-size:16px}.gd details{border-top:1px solid var(--line);padding:4px 0}.gd details:first-of-type{border-top:0}.gd p,.gd li{font-size:14px;margin:6px 0}.gd ul{padding-left:1.2em;margin:4px 0}.gd .tb td,.gd .tb th{font-size:13px;padding:6px 4px}.gd dt{font-weight:800;margin-top:10px}.gd dd{margin:2px 0 0;font-size:14px}
 .legend{height:10px;border-radius:5px;margin:8px 0 2px}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
 </style>
@@ -113,8 +114,9 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;color:var(--in
 <main id="main"></main>
 <nav class="tabs">
 <button data-v="home" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>ホーム</button>
-<button data-v="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>割安株を探す</button>
+<button data-v="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>割安株</button>
 <button data-v="yutai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="5" rx="1"/><path d="M5 13v7h14v-7M12 8v12M12 8C10 4 6 4 6 6.5S10 8 12 8zm0 0c2-4 6-4 6-1.5S14 8 12 8z"/></svg>株主優待</button>
+<button data-v="guide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 8h6M9 12h6"/></svg>用語と点数</button>
 <button data-v="compare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>比較</button>
 <button data-v="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>設定</button>
 </nav>
@@ -610,6 +612,81 @@ function renderCompare(){setTitle("比較");$("refresh").hidden=false;
   const t=["コード,銘柄名,総合,ランク,"+AX.join(",")+",株価,通貨,中央値乖離%,PER,PBR,配当利回り%",...rows.map(r=>[r.tk,q(r.D.name),r.total,r.rank[0],...r.scores,r.price,r.cur,f(r.dMed),f(r.per),f(r.pbr),f(r.dy)].join(","))].join("\n");
   try{await navigator.clipboard.writeText(t);status("cst","コピーしました。メモやスプレッドシートに貼り付けられます。")}catch(e){status("cst","コピーできませんでした。",true)}}}
 
+
+/* ================= 用語と点数 ================= */
+// 表の数値は採点に使う TH・rank()・DEF・P からその場で作るので、採点と食い違わない
+function guideTable(k,rev,unit){const pts=[20,16,12,8];
+ const cell=(m,i)=>{const t=TH[m][k];return rev?`${t[i]}${unit}以下`:`${t[i]}${unit}以上`};
+ const idx=rev?[0,1,2,3]:[3,2,1,0];
+ return`<div class="scroll"><table class="tb"><tr><th>点</th><th class="n">日本株</th><th class="n">米国株</th></tr>${pts.map((pt,j)=>`<tr><td>${pt}点</td><td class="n">${cell("JP",idx[j])}</td><td class="n">${cell("US",idx[j])}</td></tr>`).join("")}<tr><td>4点</td><td class="n">${rev?`${TH.JP[k][3]}${unit}超`:`${TH.JP[k][0]}${unit}未満`}</td><td class="n">${rev?`${TH.US[k][3]}${unit}超`:`${TH.US[k][0]}${unit}未満`}</td></tr></table></div>`}
+function renderGuide(){setTitle("用語と点数");$("refresh").hidden=true;
+ const rk=[85,70,55,40,0].map(v=>[v,...rank(v)]);
+ const pv=(m,k)=>`${P[m][k]}${k==="tper"?"倍":"%"}${P[m][k]!==DEF[m][k]?`（初期値 ${DEF[m][k]}${k==="tper"?"倍":"%"}）`:""}`;
+ $("main").innerHTML=`<div class="card gd">
+ <p style="margin-top:0">銘柄の画面に出る点数と言葉の意味をまとめました。数値の境目は、アプリが実際に採点に使っている値をそのまま表示しています。</p>
+ <details open><summary>総合点とランク</summary>
+  <p>5つの評価軸（割安性・収益性・成長性・財務・配当）をそれぞれ20点満点でつけ、合計した100点満点が総合点です。物差しは日本株と米国株で分けていて、それぞれの市場の平均的な水準を真ん中に置いています。米国株は全体にPERもROEも高めなので、物差しも高めにしています。たとえばPER 15倍は、日本株では${sc(15,TH.JP.per,true)}点、米国株では${sc(15,TH.US.per,true)}点です。</p>
+  <div class="scroll"><table class="tb"><tr><th>ランク</th><th>総合点</th><th>意味</th></tr>${rk.map(([v,l,t,c],i)=>`<tr><td><span class="badge" style="background:${c}">${l}</span></td><td>${i<4?v+"点以上":"40点未満"}</td><td>${t}</td></tr>`).join("")}</table></div>
+ </details>
+ <details open><summary>点数のつき方（各軸20点）</summary>
+  <p>指標ごとに4つの境目があり、どこに入るかで <b>20・16・12・8・4点</b> のどれかになります。</p>
+  <ul><li>指標が取れなかったときは、良くも悪くもない <b>10点</b> にしています。</li>
+  <li>1つの軸に指標が2つあるとき（割安性・収益性）は、2つの点の平均を四捨五入します。</li>
+  <li>色は16点以上が緑、12点が黄、8点がオレンジ、4点が赤です。</li></ul>
+ </details>
+ <details><summary>割安性（PER・PBR）</summary>
+  <dl><dt>PER（株価収益率）</dt><dd>株価が1株あたりの純利益（EPS）の何倍か。「今の利益で何年分の株価か」の目安で、低いほど割安です。直近1年の実績の利益で計算します。赤字だとマイナスになり4点です。</dd>
+  <dt>PBR（株価純資産倍率）</dt><dd>株価が1株あたりの純資産（BPS）の何倍か。1倍を下回ると、会社を解散したときの価値より株価が安いとも言えます。低いほど割安です。</dd></dl>
+  <p><b>PERの点</b></p>${guideTable("per",true,"倍")}
+  <p><b>PBRの点</b></p>${guideTable("pbr",true,"倍")}
+ </details>
+ <details><summary>収益性（ROE・営業利益率）</summary>
+  <dl><dt>ROE（自己資本利益率）</dt><dd>株主のお金（自己資本）でどれだけ純利益を出したか。お金を効率よく増やせる会社ほど高くなります。</dd>
+  <dt>営業利益率</dt><dd>売上のうち、本業のもうけ（営業利益）が何%残るか。高いほど稼ぐ力が強い会社です。</dd></dl>
+  <p>銀行・保険・証券などの金融業は営業利益の形が違うため、ROEだけで採点します。</p>
+  <p><b>ROEの点</b></p>${guideTable("roe",false,"%")}
+  <p><b>営業利益率の点</b></p>${guideTable("opm",false,"%")}
+ </details>
+ <details><summary>成長性（売上成長率）</summary>
+  <dl><dt>売上成長率</dt><dd>直近の四半期の売上が、1年前の同じ四半期より何%増えたか（Yahoo Financeの値）。取れないときは、過去数年の通期の売上の年平均の伸びを使います。利益ではなく売上の伸びだけを見ています。</dd></dl>
+  ${guideTable("gr",false,"%")}
+ </details>
+ <details><summary>財務（有利子負債÷自己資本）</summary>
+  <dl><dt>有利子負債÷自己資本</dt><dd>利息を払う借金（借入金や社債）が、自己資本の何%あるか。低いほど借金に頼らず、景気が悪くなっても倒れにくい会社です。借金ゼロは20点、自己資本がマイナス（債務超過）は4点です。</dd></dl>
+  <p>金融業は預金なども負債に入り、比べても意味がないため、一律12点にしています。</p>
+  ${guideTable("de",true,"%")}
+ </details>
+ <details><summary>配当（配当利回り）</summary>
+  <dl><dt>配当利回り</dt><dd>1年間にもらえる1株あたりの配当が、株価の何%か。会社の予想配当で計算します。予想が前年の実績の2倍を超えるときは、データの誤りが多いため実績で計算します。</dd>
+  <dt>配当性向</dt><dd>純利益のうち何%を配当に回しているか。100%を超えると利益以上に配っていて、減配のおそれがあります（点数には入れず、注意点として表示）。</dd></dl>
+  ${guideTable("div",false,"%")}
+ </details>
+ <details><summary>理論株価</summary>
+  <p>「この会社の価値から見て、株価はいくらくらいが妥当か」を4つの方法で計算し、計算できたものの中央値を出します。株価より上なら緑（割安の可能性）、下なら赤です。前提は「設定」で変えられ、今の前提は下のとおりです。</p>
+  <dl><dt>グレアム数</dt><dd>√（22.5 × EPS × BPS）。利益と純資産の両方から見た控えめな株価の目安です。赤字や債務超過だと出ません。</dd>
+  <dt>想定PER</dt><dd>EPS × 想定PER。日本株 ${pv("JP","tper")}、米国株 ${pv("US","tper")}。「市場並みのPERなら株価はいくらか」です。</dd>
+  <dt>簡易DCF</dt><dd>会社が自由に使えるお金（フリーキャッシュフロー）が今後5年間 日本株 ${pv("JP","g")}・米国株 ${pv("US","g")} ずつ増え、その後は日本株 ${pv("JP","tg")}・米国株 ${pv("US","tg")} で伸び続けると仮定し、割引率 日本株 ${pv("JP","d")}・米国株 ${pv("US","d")} で今の価値に直します。現金を足して借金を引き、株数で割ります。前提を少し変えるだけで大きく動くので、銘柄の画面の「DCFの感応度」で幅を見てください。金融業とフリーキャッシュフローがマイナスの会社は出しません。</dd>
+  <dt>配当割引</dt><dd>配当 ×（1＋配当成長率）÷（期待収益率 − 配当成長率）。日本株は期待収益率 ${pv("JP","r")}・配当成長率 ${pv("JP","dg")}、米国株は ${pv("US","r")}・${pv("US","dg")}。無配の会社は出しません。</dd></dl>
+ </details>
+ <details><summary>そのほかの言葉</summary>
+  <dl><dt>EPS・BPS</dt><dd>1株あたりの純利益（EPS）と、1株あたりの純資産（BPS）。</dd>
+  <dt>予想PER</dt><dd>来期の予想利益で計算したPER。採点には実績のPERを使います。</dd>
+  <dt>時価総額</dt><dd>株価 × 発行済み株数。会社全体の値段です。</dd>
+  <dt>フリーCF（フリーキャッシュフロー）</dt><dd>本業で入ったお金から設備投資を引いた、自由に使えるお金。</dd>
+  <dt>ベータ</dt><dd>市場全体が1動くと株価がどれだけ動くか。1より大きいと値動きが荒めです。</dd>
+  <dt>52週の安値〜高値</dt><dd>過去1年間の株価の一番安い値と高い値。</dd>
+  <dt>純利益の伸び</dt><dd>直近の通期決算の純利益が、1つ前の期より何%増えたか。「低PER×高ROE×利益成長」の探し方で使います。</dd>
+  <dt>⚠ の印（高配当）</dt><dd>減配予想（予想配当が実績より5%超少ない）、配当性向100%超、いつもより高い利回り（5年平均の1.5倍超で、株価が下がった一時的な高さの可能性）、直近の通期は減益、利回り10%以上。</dd></dl>
+ </details>
+ <details open><summary>点数でわからないこと</summary>
+  <ul><li>点数は過去の決算と今の株価から計算したもので、<b>点が高くても値上がりするとは限りません</b>。割安に見える株は、業績の悪化など理由があって安いこともあります。</li>
+  <li>一時的な特別利益で利益が増えると、PERが低く、ROEが高く出て点が上がります。</li>
+  <li>業種によって普通の水準が違います。銀行はPBRが低く出やすく、REIT（不動産投資法人）やBDCは利益のほとんどを配当に回すので配当性向が100%前後になります。物差しは業種ごとに分けていません。</li>
+  <li>データはYahoo Financeの非公式の公開データです。項目が欠けたり、まれに誤った値が入ったりします。取れなかった指標は10点になるので、点が実力より高くも低くも出ることがあります。</li>
+  <li>株価は日本株で約20分、米国株で数分遅れることがあり、指標は数時間前に取ったものを使うことがあります（銘柄の画面の下に取得時刻が出ます）。</li>
+  <li>このアプリは投資判断の参考で、売買を勧めるものではありません。</li></ul>
+ </details>
+ </div>`}
 /* ================= 設定 ================= */
 function renderSettings(){setTitle("設定");$("refresh").hidden=true;
  $("main").innerHTML=`<h2>理論株価の前提</h2>
@@ -618,7 +695,7 @@ function renderSettings(){setTitle("設定");$("refresh").hidden=true;
  <div class="row"><button class="btn" id="resetP">前提を初期値に戻す</button><button class="btn" id="clr">保存データを消す</button></div><div id="sst" class="status"></div></div>
  <h2>採点の基準</h2><div class="card scroll"><table><tr><th>指標</th><th>日本株</th><th>米国株</th></tr>
  ${[["per","PER（倍・低いほど◎）"],["pbr","PBR（倍・低いほど◎）"],["roe","ROE（%）"],["opm","営業利益率（%）"],["gr","売上成長率（%）"],["de","負債÷自己資本（%・低いほど◎）"],["div","配当利回り（%）"]].map(([k,l])=>`<tr><td>${l}</td><td>${TH.JP[k].join(" / ")}</td><td>${TH.US[k].join(" / ")}</td></tr>`).join("")}</table>
- <p class="hint">4つのしきい値で 4・8・12・16・20点。データがない指標は10点。割安性＝PERとPBR、収益性＝ROEと営業利益率、成長性＝売上成長率、財務＝負債÷自己資本、配当＝利回り。70点以上がA、85点以上がS。</p></div>
+ <p class="hint">4つのしきい値で 4・8・12・16・20点。データがない指標は10点。割安性＝PERとPBR、収益性＝ROEと営業利益率、成長性＝売上成長率、財務＝負債÷自己資本、配当＝利回り。70点以上がA、85点以上がS。言葉の意味は「用語と点数」タブにあります。</p></div>
  <h2>ホーム画面に追加するには</h2><div class="card"><p style="margin:0">Safariでこのページを開き、下の共有ボタン（□に↑）→「ホーム画面に追加」を押します。アイコンから開くとアプリのように全画面で動きます。</p></div>
  <h2>データについて</h2><div class="card"><p style="margin:0" class="hint">株価・指標・業績は、Yahoo Financeの公開データを自分用のサーバー関数（Supabase）経由で取得しています。株価は日本株で約20分、米国株で数分以内の遅れがあり、取引時間外は直近の終値です。AIは使っていないので、追加の費用や利用回数の消費はありません。非公式のデータのため、項目が欠けたり一時的に取得できないことがあります。株主優待の内容は、株主優待の比較サイトの公開情報（${YU_ASOF}時点）をもとにまとめたもので、自動では更新されません。</p></div>`;
  for(const m of["JP","US"])for(const[k]of PDEF){const el=$(`p-${m}-${k}`);el.oninput=()=>{P[m][k]=parseFloat(el.value);$(`o-${m}-${k}`).textContent=el.value;S.set("params",P)}}
@@ -629,7 +706,7 @@ function renderSettings(){setTitle("設定");$("refresh").hidden=true;
 /* ================= 画面切り替え ================= */
 let lastTab="home";
 function go(v){view=v;lastTab=v;detailSym=null;for(const b of document.querySelectorAll(".tabs button"))b.setAttribute("aria-current",b.dataset.v===v);scrollTo(0,0);
- ({home:renderHome,find:renderFind,yutai:renderYutai,compare:renderCompare,settings:renderSettings})[v]()}
+ ({home:renderHome,find:renderFind,yutai:renderYutai,guide:renderGuide,compare:renderCompare,settings:renderSettings})[v]()}
 for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>{if(view==="detail")history.replaceState(null,"");go(b.dataset.v)};
 $("back").onclick=()=>{history.back()};
 addEventListener("popstate",()=>{if(view==="detail")go(lastTab)});
