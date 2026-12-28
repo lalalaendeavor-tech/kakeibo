@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>株価判定</title>
-<meta name="description" content="日本株・米国株を5軸100点と理論株価で判定し、割安株を探すアプリ">
+<meta name="description" content="日本株・米国株を5軸100点と理論株価で判定し、割安銘柄を探すアプリ">
 <meta name="theme-color" content="#e4002b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -159,7 +159,7 @@ const PDEF=[["tper","想定PER（倍）",5,50,.5],["g","FCF成長率・今後5�
 const DEFAULT_WL=["7203.T","7974.T","6758.T","8058.T","8306.T","AAPL","MSFT","NVDA","KO"];
 const AX=["割安性","収益性","成長性","財務","配当"];
 const STOCK_TTL=6*3600e3,QUOTE_TTL=60e3;
-const TAB_DEF={home:"ホーム",pf:"持ち株",find:"割安株",yutai:"株主優待",guide:"用語",compare:"比較",settings:"設定"};
+const TAB_DEF={home:"ホーム",pf:"持ち株",find:"割安銘柄",yutai:"株主優待",guide:"用語",compare:"比較",settings:"設定"};
 const TAB_ICON={"pf":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3\" y=\"7\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18\"/></svg>","home": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z\"/></svg>", "find": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M20 20l-4-4\"/></svg>", "yutai": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3\" y=\"8\" width=\"18\" height=\"5\" rx=\"1\"/><path d=\"M5 13v7h14v-7M12 8v12M12 8C10 4 6 4 6 6.5S10 8 12 8zm0 0c2-4 6-4 6-1.5S14 8 12 8z\"/></svg>", "guide": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z\"/><path d=\"M4 21V5M9 8h6M9 12h6\"/></svg>", "compare": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M5 20V10M12 20V4M19 20v-7\"/></svg>", "settings": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z\"/></svg>"};
 const TAB_DEFAULT=["home","pf","find","yutai","guide","compare","settings"];
 let axOrder=(()=>{try{const v=JSON.parse(localStorage.getItem("kabu2.axOrder")||"null");return Array.isArray(v)&&v.length===5&&[0,1,2,3,4].every(i=>v.includes(i))?v:[0,1,2,3,4]}catch(e){return[0,1,2,3,4]}})();
@@ -489,7 +489,7 @@ bindDetailSort();
  $("topf").onclick=()=>{const has=pfBuild(pf.tx).holds.some(h=>h.sym===tk&&h.q>0);if(has){pfOpen[tk]=true}else{pfForm.sym=tk;pfForm.side="buy"}history.replaceState(null,"");go("pf");setTimeout(()=>{const el=has?document.querySelector(`[data-pfo="${CSS.escape(tk)}"]`):$("pfaddbox");if(el)el.scrollIntoView({block:"start"})},50)};
  $("star").onclick=()=>{if(wl.includes(tk))wl=wl.filter(x=>x!==tk);else wl.push(tk);S.set("wl",wl);saveDb();drawDetail(tk)}}
 
-/* ================= 割安株を探す ================= */
+/* ================= 割安銘柄を探す ================= */
 let finding=false;
 const CTRY={France:"フランス","United Kingdom":"イギリス",Ireland:"アイルランド",Switzerland:"スイス",Canada:"カナダ",Netherlands:"オランダ",Japan:"日本",Australia:"オーストラリア",Germany:"ドイツ",Bermuda:"バミューダ",Brazil:"ブラジル",Taiwan:"台湾",China:"中国",Spain:"スペイン",Italy:"イタリア",Denmark:"デンマーク",Sweden:"スウェーデン",Belgium:"ベルギー",Israel:"イスラエル",India:"インド",Mexico:"メキシコ",Luxembourg:"ルクセンブルク",Singapore:"シンガポール","Hong Kong":"香港","South Korea":"韓国",Norway:"ノルウェー",Finland:"フィンランド",Jersey:"ジャージー"};
 const MODE_L={arank:"A判定を狙う",value:"割安",div:"高配当",pgrowth:"低PER×高ROE×利益成長",quality:"割安×高収益",growth:"割安×成長"};
@@ -512,8 +512,11 @@ function condHtml(f){
   <p class="hint" style="margin:8px 2px 6px">配当利回りの下限</p><div class="chips" id="fdy">${DY_OPTS.map(v=>`<button data-v="${v}" aria-pressed="${f.dy===v}">${v}%以上</button>`).join("")}</div>`;
  if(f.mode==="pgrowth")return`<div class="warn" style="background:var(--soft)"><b>低PER×高ROE×利益成長の条件</b><br>日本株：PER 14倍以下・ROE 10%以上・利益成長率 20%以上<br>米国株：PER 18倍以下・ROE 18%以上・利益成長率 20%以上<br>PERとROEは採点で16点以上になる水準です。利益成長率は、直近の通期決算の純利益が1つ前の期より何%増えたかです。前の期が赤字や、純利益が取れない銘柄は外します。PERとROEの条件に合う会社は全社、利益成長率を調べます。</div>`;
  return""}
-function renderFind(){setTitle("割安株を探す");$("refresh").hidden=true;const f=findState;
- $("main").innerHTML=`<div class="card">
+const kindSeg=()=>`<div class="seg" id="fk" style="margin-bottom:8px" aria-label="探すもの">${[["stock","株"],["etf","ETF"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${(findState.kind||"stock")===k}">${l}</button>`).join("")}</div>`;
+function bindKindSeg(){for(const b of $("fk").querySelectorAll("button"))b.onclick=()=>{findState.kind=b.dataset.k;S.set("find",findState);renderFind()}}
+function renderFind(){setTitle("割安銘柄を探す");$("refresh").hidden=true;const f=findState;
+ if(f.kind==="etf"){$("main").innerHTML=kindSeg()+etfPanel()+`<div id="fst" class="status"></div><div id="fout"></div>`;bindKindSeg();bindEtfPanel();drawEtf();if(etfRunning)status("fst","ETFの指標を取っています…",false,true);return}
+ $("main").innerHTML=kindSeg()+`<div class="card">
   <div class="seg" id="fm">${[["ALL","日米両方"],["JP","日本株"],["US","米国株"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${f.market===k}">${l}</button>`).join("")}</div>
   <p class="hint" style="margin:12px 2px 6px">選び方</p>
   <div class="chips" id="fmode">${Object.entries(MODE_L).map(([k,l])=>`<button data-k="${k}" aria-pressed="${f.mode===k}">${l}</button>`).join("")}</div>
@@ -521,7 +524,7 @@ function renderFind(){setTitle("割安株を探す");$("refresh").hidden=true;co
   <label class="switch"><span>A判定（70点以上）だけ表示</span><input type="checkbox" id="fa" ${aOnlyOf(f.mode)?"checked":""}></label>
   <button class="big" id="fgo">${finding?"探しています…":"探す"}</button>
   <p class="hint" style="margin:8px 2px 0">市場の大型・中型株から条件に合う候補を集め、指標を取り直して5つの軸で採点します。米国株は本社が米国にある企業だけです（投資ファンドは除きます）。10〜60秒ほどかかります。</p></div>
- <div id="fst" class="status"></div><div id="fout"></div>`;
+ <div id="fst" class="status"></div><div id="fout"></div>`;bindKindSeg();
  for(const b of $("fm").querySelectorAll("button"))b.onclick=()=>{f.market=b.dataset.k;S.set("find",f);renderFind()};
  for(const b of $("fmode").querySelectorAll("button"))b.onclick=()=>{f.mode=b.dataset.k;if(f.mode==="div")sortKey="dy";else if(f.mode==="pgrowth")sortKey="ng";else sortKey="total";S.set("find",f);renderFind()};
  if($("fdy"))for(const b of $("fdy").querySelectorAll("button"))b.onclick=()=>{f.dy=+b.dataset.v;S.set("find",f);renderFind()};
@@ -574,6 +577,140 @@ function drawFind(){const out=$("fout");if(!out)return;const R=findRes;
  for(const b of $("fsort").querySelectorAll("button"))b.onclick=()=>{const s=b.dataset.s;sortKey=["total","dy","ng","mine"].includes(s)?s:+s;drawFind()};
  $("fwl").onclick=()=>{let n=0;for(const r of rows)if(!wl.includes(r.tk)){wl.push(r.tk);n++}S.set("wl",wl);saveDb();status("fst",`${n}銘柄をウォッチリストに入れました。`)};
  bindOpen(out)}
+
+/* ================= 割安銘柄を探す：ETF ================= */
+// 株とは別の物差し。株式のETFは「中身の割安さ（PER・PBR）・分配金利回り・200日平均との差」で割安点をつける。
+// 純資産総額と売買代金は割安さではないため点に入れず、小さすぎるETFを外す条件にだけ使う。
+let etfF=S.get("etfFind",{kind:"stock",dest:"all",hiDiv:false,sector:"",small:true,group:true,sort:"score"});
+let etfRes=S.get("etfRes",null),etfRunning=false,etfShow=20;
+const ETF_SMALL={na:30e8,to:1e7};// 純資産30億円未満、または1日の売買代金1,000万円未満は「小さすぎる」
+const ETF_HIDIV=3;
+const ETF_DEST={all:"すべて",JP:"日本株",US:"米国株",WORLD:"世界・その他の国"};
+const nk=s=>String(s||"").normalize("NFKC");
+// 投資先：名前に全世界・先進国・新興国・国名があれば「世界・その他」。なければ組み入れ上位から（サーバーの判定）
+function etfDest(x){const nm=nk(x.name);
+ if(/ACWI|全世界|オール・?カントリー|先進国|コクサイ|KOKUSAI|新興国|エマージング|インド|Nifty|サウジ|ユーロ|欧州|豪州|中国|アジア|ASEAN|ベトナム|ブラジル|World/i.test(nm))return"WORLD";
+ if(x.region==="JP")return"JP";if(x.region==="US")return"US";if(x.region==="WORLD")return"WORLD";return null}
+// 同じ指数に連動するETF（名前で見分ける）。為替ヘッジのあり・なしは値動きが違うため分ける
+const IDX=[[/日経平均高配当株?50/,"日経平均高配当株50"],[/日経半導体/,"日経半導体株指数"],[/JPX.?日経(インデックス)?400|日経400/,"JPX日経400"],
+ [/東証REIT\s?Core|REIT\s?Core/i,"東証REIT Core指数"],[/東証REIT|Jリート\(東証REIT/i,"東証REIT指数"],
+ [/日経225|日経平均(?!高配当|株主還元)|Nikkei\s?225/i,"日経225"],[/(TOPIX|トピックス)(?!\s?(Core|高配当|Ex|-?17|100|500|グロース))/i,"TOPIX"],
+ [/NASDAQ\s?100|ナスダック\s?100|NASDAQ百|QQQ/i,"NASDAQ100"],[/S&P\s?500(?!\s?(イコール|配当|キャッシュ|除く|プレミアム))|SPDR S&P 500|スパイダー S&P500/i,"S&P500"],
+ [/ダウ(工業株30種|平均)|NYダウ/,"NYダウ"],[/MSCI.?K|コクサイ|KOKUSAI/i,"MSCIコクサイ（先進国）"],[/ACWI|全世界/i,"全世界株（MSCI ACWI）"]];
+function etfIndex(name){const nm=nk(name);const h=/ヘッジあり|ヘッジ有|ヘ有|Iヘッジ有/.test(nm)?"為替ヘッジあり":/ヘッジ/.test(nm)||/S&P|NASDAQ|ナスダック|ダウ|ACWI|コクサイ|KOKUSAI|全世界|QQQ/i.test(nm)?"為替ヘッジなし":"";
+ for(const[re,l]of IDX)if(re.test(nm))return{key:l+"|"+h,label:l+(h?"・"+h:"")};return null}
+const maScore=g=>!ok(g)?null:g<=ETF_TH.ma[0]?20:g<=ETF_TH.ma[1]?16:g<=ETF_TH.ma[2]?12:g<=ETF_TH.ma[3]?8:4;
+function etfValue(x){const k=x.kind,dest=etfDest(x),o={...x,dest,why:[],score:null,n:0,parts:[]};
+ if(k!=="stock"){o.gap=num(x.ma200_gap);return o}
+ const th=dest==="JP"?TH.JP:dest?TH.US:null;
+ if(!th){o.why.push("投資先が分からず、PER・PBRを比べる物差しを選べません");return o}
+ const per=num(x.per),pbr=num(x.pbr),dy=num(x.dist_yield),gap=num(x.ma200_gap);
+ const vs=[ok(per)&&per>0?sc(per,th.per,true):null,ok(pbr)&&pbr>0?sc(pbr,th.pbr,true):null].filter(ok);
+ if(vs.length)o.parts.push({l:"中身の割安さ（PER・PBR）",s:Math.round(vs.reduce((a,b)=>a+b,0)/vs.length)});
+ if(ok(dy))o.parts.push({l:"分配金利回り",s:sc(dy,th.div)});
+ if(ok(gap))o.parts.push({l:"200日平均との差",s:maScore(gap)});
+ if(!vs.length){o.why.push("中身のPER・PBRが取れませんでした");return o}
+ if(o.parts.length<2){o.why.push("PER・PBRのほかに使える指標がありませんでした");return o}
+ o.n=o.parts.length;o.score=Math.round(o.parts.reduce((a,b)=>a+b.s,0)/(20*o.n)*100);return o}
+const etfSmall=x=>(ok(num(x.net_assets))&&num(x.net_assets)<ETF_SMALL.na)||(ok(num(x.turnover))&&num(x.turnover)<ETF_SMALL.to);
+const etfSizeUnknown=x=>!ok(num(x.net_assets))||!ok(num(x.turnover));
+async function runEtf(){if(etfRunning)return;etfRunning=true;drawEtfHead();
+ try{status("fst","日本のETFの一覧を取っています…",false,true);
+  const L=await api({action:"etflist"});const list=L.items||[];
+  const skip=x=>["lev","cc","other"].includes(x.name_kind);// 名前だけで候補にしないと分かるものは詳しく取らない
+  const need=list.filter(x=>!skip(x)),got={},fail=[];
+  for(let i=0;i<need.length;i+=25){const part=need.slice(i,i+25);
+   status("fst",`ETFの指標を取っています… ${Math.min(i+25,need.length)}／${need.length}本`,false,true);
+   try{const j=await api({action:"etfinfo",symbols:part.map(x=>x.symbol).join(",")});for(const it of j.items||[])if(it.error)fail.push(it.symbol);else got[it.symbol]=it}
+   catch(e){fail.push(...part.map(x=>x.symbol))}
+   if(view!=="find"||findState.kind!=="etf"){}}
+  const keep=it=>({symbol:it.symbol,name:it.name,price:it.price,kind:it.kind,kind_why:it.kind_why,region:it.region,per:it.per,pbr:it.pbr,per_bad:it.per_bad,dist_yield:it.dist_yield,
+   net_assets:it.net_assets,turnover:it.turnover,ma200_gap:it.ma200_gap,ma_bad:it.ma_bad,sector:it.sector,family:it.family,holds:(it.holds||[]).slice(0,3).map(h=>h.s)});
+  const rows=list.map(x=>got[x.symbol]?keep(got[x.symbol]):skip(x)?{symbol:x.symbol,name:x.name,price:x.price,kind:x.name_kind,kind_why:x.name_why,net_assets:x.net_assets,turnover:ok(x.avg_volume)&&ok(x.price)?x.avg_volume*x.price:null}:{symbol:x.symbol,name:x.name,price:x.price,failed:true});
+  etfRes={at:Date.now(),listAt:L.at,total:L.total,count:list.length,pagesFailed:L.pages_failed||0,fetched:Object.keys(got).length,failed:fail.length,rows};
+  try{S.set("etfRes",etfRes)}catch(e){}
+  status("fst",fail.length?`${fail.length}本は指標が取れませんでした（候補から外しています）。`:"")}
+ catch(e){status("fst","ETFの一覧が取れませんでした："+e.message,true)}
+ etfRunning=false;if(view==="find"&&findState.kind==="etf")renderFind()}
+function drawEtfHead(){const b=$("fgo");if(b){b.textContent=etfRunning?"調べています…":"ETFを調べる";b.disabled=etfRunning}}
+function etfPanel(){const f=etfF,sel=(id,o,v)=>`<div class="chips" id="${id}">${Object.entries(o).map(([k,l])=>`<button data-k="${k}" aria-pressed="${String(v)===k}">${l}</button>`).join("")}</div>`;
+ return`<div class="card">
+  <p class="hint" style="margin:0 2px 6px">ETFの種類</p>
+  ${sel("ekind",{stock:"株式のETF（割安さ）",other:"債券・REIT・金など（値段の位置）"},f.kind)}
+  ${f.kind==="stock"?`<p class="hint" style="margin:12px 2px 6px">投資先</p>${sel("edest",ETF_DEST,f.dest)}
+  <label class="switch"><span>分配金利回り${ETF_HIDIV}%以上だけ</span><input type="checkbox" id="ehd" ${f.hiDiv?"checked":""}></label>`:""}
+  <label class="switch"><span>小さすぎるETFを外す（純資産30億円未満・売買代金1日1,000万円未満）</span><input type="checkbox" id="esm" ${f.small?"checked":""}></label>
+  <label class="switch"><span>同じ指数のETFは1本にまとめる（売買代金が多いものを表示）</span><input type="checkbox" id="egr" ${f.group?"checked":""}></label>
+  <button class="big" id="fgo">${etfRunning?"調べています…":etfRes?"ETFを調べ直す":"ETFを調べる"}</button>
+  <p class="hint" style="margin:8px 2px 0">東証に上場しているETFを全部集め、1本ずつ指標を取ります（25本ずつ、1〜2分ほど）。結果はこの端末に残り、次からはすぐ見られます。株の点とは物差しが違うので、株とは混ぜずに並べます。</p></div>`}
+function drawEtf(){const out=$("fout");if(!out)return;const R=etfRes,f=etfF;
+ if(!R||!R.rows){out.innerHTML=`<div class="empty">「ETFを調べる」を押してください。</div>`;return}
+ const all=R.rows.map(etfValue),cnt={};const bump=k=>cnt[k]=(cnt[k]||0)+1;
+ let rows=[];
+ for(const x of all){
+  if(x.failed){bump("failed");continue}
+  if(["lev","cc","other","unknown"].includes(x.kind)||!x.kind){bump(x.kind||"unknown");continue}
+  if(f.kind==="stock"&&x.kind!=="stock")continue;
+  if(f.kind==="other"&&x.kind==="stock")continue;
+  if(f.small&&etfSmall(x)){bump("small");continue}
+  if(f.kind==="stock"){if(x.score===null){bump("noscore");continue}
+   if(f.dest!=="all"&&x.dest!==f.dest){bump("dest");continue}
+   if(f.hiDiv&&!(num(x.dist_yield)>=ETF_HIDIV)){bump("div");continue}
+   if(f.sector&&x.sector!==f.sector){bump("sector");continue}}
+  else if(!ok(x.gap)){bump("nogap");continue}
+  rows.push(x)}
+ const sectors=[...new Set(all.filter(x=>x.kind==="stock"&&x.sector).map(x=>x.sector))].sort();
+ if(f.sector&&!sectors.includes(f.sector))f.sector="";
+ const key=f.kind==="stock"?{score:x=>x.score,dy:x=>num(x.dist_yield)??-1,gap:x=>-(x.ma200_gap??99)}:{gap:x=>-(x.gap??99)};
+ const sk=key[f.sort]?f.sort:Object.keys(key)[0];
+ rows.sort((a,b)=>key[sk](b)-key[sk](a)||(num(b.turnover)||0)-(num(a.turnover)||0));
+ // 同じ指数をまとめる：売買代金のいちばん多い1本を残し、ほかは本数とコードを添える
+ const grp={};for(const x of rows){const ix=etfIndex(x.name);x.ix=ix;if(ix)(grp[ix.key]=grp[ix.key]||[]).push(x)}
+ let show=rows;if(f.group){const done=new Set();show=[];
+  for(const x of rows){if(!x.ix){show.push(x);continue}if(done.has(x.ix.key))continue;done.add(x.ix.key);
+   const g=grp[x.ix.key].slice().sort((a,b)=>(num(b.turnover)||0)-(num(a.turnover)||0));show.push({...g[0],sib:g.slice(1)})}
+  show.sort((a,b)=>key[sk](b)-key[sk](a)||(num(b.turnover)||0)-(num(a.turnover)||0))}
+ else for(const x of show)if(x.ix)x.sib=grp[x.ix.key].filter(y=>y.symbol!==x.symbol);
+ const KL={lev:"レバレッジ・インバース型",cc:"カバードコール型など",other:"先物などを使うもの",unknown:"種類が分からないもの",failed:"指標が取れなかったもの",small:"小さすぎるもの",noscore:"割安点に使える指標が足りないもの",dest:"投資先が違うもの",div:`分配金利回り${ETF_HIDIV}%未満`,sector:"業種が違うもの",nogap:"200日平均との差が取れないもの"};
+ const exLine=Object.entries(cnt).filter(([,v])=>v).map(([k,v])=>`${KL[k]||k} ${v}本`).join("、");
+ const tm=new Date(R.at).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+ const sorts=f.kind==="stock"?[["score","割安点"],["dy","分配金利回り"],["gap","200日平均より安い"]]:[["gap","200日平均より安い"]];
+ const head=`<h2>${f.kind==="stock"?`株式のETF・割安点の高い順：${show.length}本`:`債券・REIT・金など・200日平均より安い順：${show.length}本`}</h2>
+  <p class="hint" style="margin:0 4px">${tm}に東証のETF ${R.count}本を調べ、${R.fetched}本の指標が取れました。${exLine?`外したもの：${esc(exLine)}。`:""}${f.group&&rows.length!==show.length?`同じ指数のETFをまとめ、${rows.length}本を${show.length}本にしています。`:""}</p>
+  ${f.kind==="stock"?`<div class="warn" style="background:var(--soft);margin-top:8px">割安点は「中身のPER・PBR」「分配金利回り」「200日平均との差」から出す<b>目安</b>です。国や業種でPERの普通の高さが違うため（米国株や情報技術は高めになりやすい）、点が高い順がそのまま買い時ではありません。信託報酬（費用）と乖離率（値段と中身の価値の差）は確かめられていないため、点に入れていません。運用会社のサイトで確かめてください。売買の手数料・税金も入っていません。</div>`
+   :`<div class="warn" style="background:var(--soft);margin-top:8px">債券・REIT・金などは中身が割安かを測る物差しがないため、<b>割安とは言えません</b>。ここでは、今の値段が過去200日の平均より何%安いか（値段の位置）だけで並べています。値下がりが続いている途中のこともあります。</div>`}
+  ${f.kind==="stock"&&sectors.length?`<p class="hint" style="margin:10px 2px 6px">業種（組み入れの6割以上が1つの業種のETF）</p><div class="chips" id="esec"><button data-k="" aria-pressed="${!f.sector}">すべて</button>${sectors.map(s=>`<button data-k="${esc(s)}" aria-pressed="${f.sector===s}">${esc(s)}</button>`).join("")}</div>`:""}
+  <div class="chips" style="margin-top:8px" id="esort">${sorts.map(([k,l])=>`<button data-s="${k}" aria-pressed="${k===sk}">${l}順</button>`).join("")}</div>`;
+ if(!show.length){out.innerHTML=head+`<div class="card"><p>この条件に合うETFはありませんでした。</p><p class="hint">投資先や「分配金利回り${ETF_HIDIV}%以上だけ」を外すと候補が増えます。</p></div>`;bindEtfOut(show);return}
+ const yen=v=>ok(v)?(v>=1e12?(v/1e12).toFixed(1)+"兆円":v>=1e8?Math.round(v/1e8).toLocaleString("ja-JP")+"億円":Math.round(v/1e4).toLocaleString("ja-JP")+"万円"):"–";
+ const card=x=>{const sib=x.sib||[],d=x.dest?ETF_DEST[x.dest]:"投資先不明",warn=[];
+  if(etfSizeUnknown(x))warn.push("純資産か売買代金が分からない");
+  if(x.ma_bad)warn.push("200日平均のデータがおかしいため値段の位置は使っていない");
+  if(x.per_bad)warn.push("PERのデータがおかしいため使っていない");
+  const line=f.kind==="stock"?`PER ${ok(num(x.per))?num(x.per).toFixed(1)+"倍":"–"}・PBR ${ok(num(x.pbr))?num(x.pbr).toFixed(2)+"倍":"–"}・利回り ${pc(num(x.dist_yield),2)}・200日平均と ${pc(num(x.ma200_gap),1,true)}`
+   :`${esc(ETF_KIND[x.kind]||"")}・200日平均と ${pc(x.gap,1,true)}・利回り ${pc(num(x.dist_yield),2)}`;
+  return`<button class="stock" data-open="${esc(x.symbol)}"><div><div class="nm">${esc(x.name)}</div><div class="cd">${esc(short(x.symbol))}・ETF・${esc(d)}${x.sector?"・"+esc(x.sector):""}</div></div>
+  <div><div class="pr">${fp(num(x.price),"JPY")}</div></div>
+  <div class="mini"><span class="badge etf">ETF</span>${f.kind==="stock"?`<span class="etfsc">割安点 ${x.score}点（${x.n}指標）</span>`:`<span class="etfsc">値段の位置のみ</span>`}</div>
+  <div class="hint" style="grid-column:1/-1;margin-top:4px">${line}<br>純資産 ${yen(num(x.net_assets))}・売買代金 ${yen(num(x.turnover))}／日${x.ix?`<br>連動する指数：<b style="color:var(--ink)">${esc(x.ix.label)}</b>${sib.length?`（同じ指数のETFがほかに${sib.length}本：${sib.slice(0,4).map(y=>esc(short(y.symbol))).join("、")}${sib.length>4?"など":""}）`:""}`:""}${warn.length?`<br><span class="bad">⚠ ${esc(warn.join("・"))}</span>`:""}</div></button>`};
+ const page=show.slice(0,etfShow);
+ out.innerHTML=head+page.map(card).join("")+(show.length>page.length?`<button class="btn" id="emore" style="width:100%;margin-top:6px">もっと見る（あと${show.length-page.length}本）</button>`:"")+
+  `<button class="btn" id="ewl" style="width:100%;margin-top:6px">表示中のETF（${page.length}本）をウォッチリストに入れる</button>
+  <p class="hint" style="margin:6px 4px 0">ETFを押すと詳しい画面（ETF評価・値動き・分配金）が開き、☆でウォッチリスト、「持ち株に入れる」で持ち株に入れられます。</p>`;
+ bindEtfOut(page)}
+function bindEtfOut(page){const f=etfF,save=()=>{S.set("etfFind",f);drawEtf()};
+ if($("esec"))for(const b of $("esec").querySelectorAll("button"))b.onclick=()=>{f.sector=b.dataset.k;etfShow=20;save()};
+ if($("esort"))for(const b of $("esort").querySelectorAll("button"))b.onclick=()=>{f.sort=b.dataset.s;save()};
+ if($("emore"))$("emore").onclick=()=>{etfShow+=20;drawEtf()};
+ if($("ewl"))$("ewl").onclick=()=>{let n=0;for(const x of page)if(!wl.includes(x.symbol)){wl.push(x.symbol);n++}S.set("wl",wl);saveDb();status("fst",`${n}本をウォッチリストに入れました。ホームで株価と評価を読み込みます。`)};
+ bindOpen($("fout"))}
+function bindEtfPanel(){const f=etfF,re=()=>{S.set("etfFind",f);etfShow=20;renderFind()};
+ for(const b of $("ekind").querySelectorAll("button"))b.onclick=()=>{f.kind=b.dataset.k;f.sort=f.kind==="stock"?"score":"gap";re()};
+ if($("edest"))for(const b of $("edest").querySelectorAll("button"))b.onclick=()=>{f.dest=b.dataset.k;re()};
+ if($("ehd"))$("ehd").onchange=e=>{f.hiDiv=e.target.checked;S.set("etfFind",f);etfShow=20;drawEtf()};
+ $("esm").onchange=e=>{f.small=e.target.checked;S.set("etfFind",f);etfShow=20;drawEtf()};
+ $("egr").onchange=e=>{f.group=e.target.checked;S.set("etfFind",f);etfShow=20;drawEtf()};
+ $("fgo").onclick=runEtf;$("fgo").disabled=etfRunning}
 
 /* ================= 株主優待 ================= */
 const YU_ASOF="2026年11〜12月";
@@ -773,7 +910,7 @@ function guideTable(k,rev,unit){const pts=[20,16,12,8];
 function etfGuide(){const yen=v=>v>=1e8?(v/1e8).toLocaleString("ja-JP")+"億円":(v/1e4).toLocaleString("ja-JP")+"万円";
  const band=(t,f)=>`<div class="scroll"><table class="tb"><tr><th>点</th><th class="n">目安</th></tr>${[20,16,12,8].map((pt,j)=>`<tr><td>${pt}点</td><td class="n">${f(t[3-j])}以上</td></tr>`).join("")}<tr><td>4点</td><td class="n">${f(t[0])}未満</td></tr></table></div>`;
  return` <details><summary>ETFの評価（株とは別の物差し）</summary>
-  <p>ETF（上場投資信託）は会社ではないため、株の5つの軸（収益性・成長性・財務など）は使えません。ETFを開くと、株の総合点・ランクの代わりに「ETF評価」を出します。株の点とは物差しが違うので、比較・ヒートマップ・割安株を探すには入れず、ランク（S〜D）もつけません。</p>
+  <p>ETF（上場投資信託）は会社ではないため、株の5つの軸（収益性・成長性・財務など）は使えません。ETFを開くと、株の総合点・ランクの代わりに「ETF評価」を出します。株の点とは物差しが違うので、比較・ヒートマップには入れず、ランク（S〜D）もつけません。「割安銘柄を探す」では「ETF」に切り替えると、株とは別に並べます。</p>
   <p>取れた指標だけで点を出し、取れなかった指標は点に入れません（10点で埋めません）。点に使えた指標が${ETF_MIN}つより少ないときは点をつけません。点は「取れた指標の合計 ÷（20点×指標の数）× 100」です。どの境目も、ETFを比べるときによく見る水準をもとにした<b>目安</b>で、決まった基準ではありません。</p>
   <dl><dt>種類の分け方</dt><dd>名前（レバレッジ、ベア、債券、REIT、金など）と、組み入れの比率（株式が8割以上なら株式のETF）で分けます。種類によって使う指標が変わります。</dd>
   <dt>株式のETF</dt><dd>割安性（PER・PBR）・分配金利回り・純資産総額・売買代金・200日平均との差の5つ。PER・PBRは組み入れ銘柄の平均で、日本株が中心なら日本株の物差し、それ以外は米国株の物差しで点にします（株の割安性・配当と同じ境目）。</dd>
@@ -785,6 +922,15 @@ function etfGuide(){const yen=v=>v>=1e8?(v/1e8).toLocaleString("ja-JP")+"億円"
   <div class="scroll"><table class="tb"><tr><th>点</th><th class="n">目安</th></tr><tr><td>20点</td><td class="n">${ETF_TH.ma[0]}%以下</td></tr><tr><td>16点</td><td class="n">${ETF_TH.ma[1]}%以下</td></tr><tr><td>12点</td><td class="n">${ETF_TH.ma[2]}%以下</td></tr><tr><td>8点</td><td class="n">＋${ETF_TH.ma[3]}%以下</td></tr><tr><td>4点</td><td class="n">＋${ETF_TH.ma[3]}%超</td></tr></table></div>
   <dl><dt>出していない指標</dt><dd>乖離率（市場の値段と基準価額の差）は、基準価額の日付が分からず同じ日の値か確かめられないため出していません。信託報酬（運用の費用）は、データに日本のETFの値が入っていないため出していません。どちらも運用会社のサイトで確かめられます。</dd>
   <dt>米ドル建てのETF</dt><dd>純資産総額と売買代金は、円に直してから境目と比べます。</dd></dl>
+ </details>
+ <details><summary>割安銘柄を探す（ETF）の割安点</summary>
+  <p>「割安銘柄を探す」で「ETF」を選ぶと、東証に上場しているETFを全部調べて並べます。銘柄の画面の「ETF評価」とは別の点で、<b>割安さに当たる指標だけ</b>を使います。純資産総額と売買代金は安全さや売り買いのしやすさで、割安さではないため点に入れず、小さすぎるETF（純資産${ETF_SMALL.na/1e8}億円未満、または1日の売買代金${ETF_SMALL.to/1e4}万円未満）を外す条件にだけ使います（外さないこともできます）。</p>
+  <dl><dt>株式のETFの割安点</dt><dd>①中身のPER・PBR（組み入れ銘柄の平均。株の割安性と同じ境目）②分配金利回り（株の配当と同じ境目）③200日平均との差（上の表と同じ境目）の、取れたものだけで出します。①が取れないとき、または①のほかに1つも取れないときは点をつけません。点は「取れた指標の合計 ÷（20点×指標の数）× 100」です。日本株が中心のETFは日本株の境目、米国株や世界の株が中心のETFは米国株の境目で比べます。</dd>
+  <dt>低い順がそのまま買い時ではない理由</dt><dd>国や業種によってPERの普通の高さが違います。米国株や情報技術の株はPERが高め、銀行や商社は低めになりやすいため、点の差は「その国や業種の普通の高さ」の差であることも多いです。同じ投資先・同じ業種の中で比べるのが目安です。</dd>
+  <dt>債券・REIT・金などのETF</dt><dd>中身が割安かを測る物差しがないため割安点はつけず、「割安」とも書きません。今の値段が200日平均より何%安いか（値段の位置）だけで並べます。</dd>
+  <dt>候補に入れないETF</dt><dd>レバレッジ・インバース型、カバードコール型（オプションを売って分配金を多く出す型を含む）、先物などを使うもの、種類が分からないものは入れず、外した本数を出します。</dd>
+  <dt>投資先・業種・同じ指数</dt><dd>投資先は名前（全世界、先進国、新興国、国名など）と組み入れ上位の銘柄から分けます。業種は、組み入れの6割以上が1つの業種のときだけ出します。同じ指数（TOPIX、日経225、S&P500など）に連動するETFは中身がほぼ同じなので、名前から見分けて「同じ指数のETFがほかに◯本」と出し、1本にまとめることもできます。為替ヘッジのあり・なしは値動きが違うため分けています。</dd>
+  <dt>確かめられていないこと</dt><dd>信託報酬（運用の費用）と乖離率（市場の値段と中身の価値の差）は、データで確かめられないため点に入れていません。運用会社のサイトで確かめてください。売買の手数料・税金も入っていません。</dd></dl>
  </details>`}
 function renderGuide(){setTitle("用語と点数");$("refresh").hidden=true;
  const GAX=[` <details><summary>割安性（PER・PBR）</summary>
@@ -872,7 +1018,7 @@ function renderGuide(){setTitle("用語と点数");$("refresh").hidden=true;
   <ul><li>1つの軸は20点で、標準と同じく境目4つで 20・16・12・8・4点 です。値が取れない銘柄は10点で、「データなし」と出ます。</li>
   <li>PER・予想PER・PBRは、「低いほど良い」でもマイナス（赤字や債務超過）は4点です。</li>
   <li>標準の総合点（100点満点）とランクは変わりません。自分の軸を足した点は「自分の点」として、満点（100＋20×軸の数）と割合（%）で別に出ます。</li>
-  <li>自分の点は、銘柄の詳細・ウォッチリスト・割安株・比較・ヒートマップに出ます。鍵がかかっている間は出ません。</li>
+  <li>自分の点は、銘柄の詳細・ウォッチリスト・割安銘柄・比較・ヒートマップに出ます。鍵がかかっている間は出ません。</li>
   <li>軸の中身は、合言葉から作った鍵で暗号化してこの端末の中だけに保存します。合言葉は保存しないので、忘れると戻せません（軸を消して作り直すことはできます）。</li></ul>
  </details>
  <details open><summary>点数でわからないこと</summary>
@@ -964,7 +1110,7 @@ function drawCax(msg,err){const box=$("caxBox");if(!box)return;const st=caxStore
  // 開いている
  const list=cax.map((a,i)=>{const m=cmet(a.k);return`<div class="lst sortit" data-key="${i}"><span class="grip" aria-hidden="true">⋮⋮</span><div class="nm">${esc(a.name)}<div class="hint" style="font-weight:400">${esc(m?m.l:"")}・${a.dir==="high"?"高いほど良い":"低いほど良い"}<br>日本株 ${a.t.JP.join(" / ")}　米国株 ${a.t.US.join(" / ")}${m&&m.u?" "+m.u:""}</div></div>
   <button class="btn" data-ced="${i}">直す</button><button class="btn danger" data-cdel="${i}">消す</button></div>`}).join("");
- box.innerHTML=`<p style="margin-top:0">🔓 開いています。点は銘柄の詳細、ウォッチリスト、割安株、比較、ヒートマップに「自分の点」として出ます。</p>
+ box.innerHTML=`<p style="margin-top:0">🔓 開いています。点は銘柄の詳細、ウォッチリスト、割安銘柄、比較、ヒートマップに「自分の点」として出ます。</p>
   ${cax.length?`${cax.length>1?`<p class="hint" style="margin:0 0 4px">行を長押しすると持ち上がり、上下に動かして順番を変えられます。銘柄の詳細の「自分の軸」の行でも同じです。</p>`:""}<div id="caxSet">${list}</div>`:`<p class="hint">まだ軸がありません。</p>`}
   <div id="cform"></div>
   ${cax.length<CAX_MAX?`<button class="btn" id="cadd" style="width:100%;margin-top:8px">＋ 軸を足す</button>`:`<p class="hint">軸は${CAX_MAX}つまでです。</p>`}

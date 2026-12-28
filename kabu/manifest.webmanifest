@@ -1,7 +1,7 @@
 {
   "name": "株価判定",
   "short_name": "株価判定",
-  "description": "日本株・米国株を5軸100点と理論株価で判定し、割安株を探すアプリ",
+  "description": "日本株・米国株を5軸100点と理論株価で判定し、割安銘柄を探すアプリ",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
