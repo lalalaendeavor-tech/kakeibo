@@ -1076,11 +1076,11 @@ function pfAlerts(sm){const today=jstToday(),out=[];for(const s of sm.syms){cons
   for(const x of pfExit(s.sym,pf.exit[s.sym],s.px,s.ccy,r,pf.budget.near,today))out.push({sym:s.sym,...x})}return out}
 
 /* ---------- 画面 ---------- */
-const PF_NOTE=`<div class="note"><b>この画面で分かること・分からないこと</b><ul style="margin:4px 0 0;padding-left:1.2em">
- <li>株価は日本株で約20分、米国株で数分遅れます。売る条件は<b>アプリを開いたときに</b>確かめます。閉じている間はお知らせできません。</li>
+const PF_NOTE=`<div class="note"><b>株価は約20分遅れ（米国株は数分）。売る条件は、アプリを開いたときに確かめるだけです。</b>お知らせ・注文はしません。手数料と税金は入れていません。
+ <details style="margin-top:4px"><summary style="min-height:36px">くわしく</summary><ul style="margin:4px 0 0;padding-left:1.2em">
+ <li>アプリを閉じている間は、条件に届いてもお知らせできません。</li>
  <li>証券会社の逆指値・指値の代わりにはなりません。注文はできず、証券会社ともつながっていません。</li>
- <li>手数料と税金は計算に入れていません。</li>
- <li>「届きました」は、<b>あなたが決めた条件</b>に届いたという意味です。売るかどうかを決めるものではありません。</li></ul></div>`;
+ <li>「届きました」は、<b>あなたが決めた条件</b>に届いたという意味です。売るかどうかを決めるものではありません。</li></ul></details></div>`;
 function renderPf(){setTitle("持ち株と予算");$("refresh").hidden=false;
  $("main").innerHTML=`${PF_NOTE}
  <div class="card"><label class="switch"><span>金額と株数を隠す<br><span class="hint">人に画面を見られるときに。損益の%と条件の知らせは出たままです。</span></span><input type="checkbox" id="pfhide" ${pf.hide?"checked":""}></label></div>
