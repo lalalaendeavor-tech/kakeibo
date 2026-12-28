@@ -858,8 +858,8 @@ function toastGone(){const el=$("toast");if(!el||el.hidden)return;clearTimeout(t
 function toast(msg,undo,ms){let el=$("toast");if(!el){el=document.createElement("div");el.id="toast";el.className="toast";el.setAttribute("role","status");el.setAttribute("aria-live","polite");document.body.appendChild(el)}
  toastSeq++;clearTimeout(toastTimer);
  el.innerHTML=`<span>${esc(msg)}</span>${undo?`<button id="toastUndo">元に戻す</button>`:""}`;el.classList.remove("out");el.hidden=false;
- if(undo)$("toastUndo").onclick=()=>{undo();toast("元に戻しました。",null,2500)};
- toastTimer=setTimeout(toastGone,ms||(undo?7000:3500))}
+ if(undo)$("toastUndo").onclick=()=>{undo();toast("元に戻しました。",null,1500)};
+ toastTimer=setTimeout(toastGone,ms||1500)}
 function sortable(box,axis,onDrop){if(!box||box.dataset.sortable)return;box.dataset.sortable="1";
  let timer=null,st=null,drag=null;const items=()=>[...box.querySelectorAll(":scope > [data-key]")];
  const clear=()=>{clearTimeout(timer);timer=null;st=null};
