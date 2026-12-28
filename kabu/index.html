@@ -1301,7 +1301,7 @@ function drawPfAdd(){const box=$("pfadd");if(!box)return;const f=pfForm,syms=[..
  <button class="btn" id="pfsave" style="width:100%">この記録を足す</button><div id="pfast" class="status"></div>`;
  const keep=()=>{f.sym=norm($("pfsym").value);f.qty=num($("pfqty").value);f.price=num($("pfprice").value);f.date=$("pfdate").value;f.acct=$("pfacct").value};
  const symInfo=async()=>{const s=norm($("pfsym").value),st=$("pfsymst"),qh=$("pfqtyh");if(!s){st.textContent="";qh.textContent="";return}
-  if(!looksCode($("pfsym").value)){st.textContent="下の候補から銘柄を選んでください。";qh.textContent="";return}
+  if(!looksCode($("pfsym").value)){st.textContent="すぐ下の候補から銘柄を選んでください。";qh.textContent="";return}
   const jp=ccyOf(s)==="JPY";qh.textContent=jp?"日本株：100株単位でも、1株単位（単元未満株）でも入れられます。小数は入れられません。":"米国株：1株単位。小数の株（例：0.5）も入れられます。";
   const lbl=$("pfprice").closest("label").querySelector(".hint");if(lbl)lbl.textContent=`（${jp?"円":"ドル"}）`;
   if(quotes[s]&&quotes[s].q&&ok(quotes[s].q.price)){st.textContent=`${pfName(s)}・今の株価 ${fp(quotes[s].q.price,jp?"JPY":"USD")}`;return}
@@ -1311,7 +1311,7 @@ function drawPfAdd(){const box=$("pfadd");if(!box)return;const f=pfForm,syms=[..
  $("pfpick").onchange=e=>{if(e.target.value){$("pfsym").value=short(e.target.value);symInfo()}};
  let sugT=null;const pick=(sym)=>{$("pfsym").value=short(sym);f.sym=sym;$("pfsug").innerHTML="";const pp=$("pfpick");if(pp)pp.value=[...pp.options].some(o=>o.value===sym)?sym:"";symInfo();const q=$("pfqty");if(q)q.focus({preventScroll:true})};
  pfSugDraw=async()=>{const box=$("pfsug"),inp=$("pfsym");if(!box||!inp)return;const v=inp.value.trim();
-  if(!v||document.activeElement!==inp&&!box.dataset.keep){if(!v&&hist.length&&document.activeElement===inp){box.innerHTML=`<div class="hint" style="padding:8px 14px 2px">最近調べた銘柄</div>`+srowsHtml(histRows().slice(0,6),{pick:true,when:true});bindSrows(box,"pf",pick)}else if(!v)box.innerHTML="";return}
+  if(!v){if(hist.length&&document.activeElement===inp){box.innerHTML=`<div class="hint" style="padding:8px 14px 2px">最近調べた銘柄</div>`+srowsHtml(histRows().slice(0,6),{pick:true,when:true});bindSrows(box,"pf",pick)}else box.innerHTML="";return}
   const head=looksCode(v)?[{symbol:norm(v),name:`${short(norm(v))} を選ぶ`,exchange:"",code:true}]:[];
   box.innerHTML=srowsHtml(head,{pick:true})+`<div class="hint" style="padding:10px 14px"><span class="spin"></span>探しています…</div>`;bindSrows(box,"pf",pick);
   try{const r=await searchNames(v);if(inp.value.trim()!==v)return;const all=r.length?r:head;
@@ -1324,7 +1324,7 @@ function drawPfAdd(){const box=$("pfadd");if(!box)return;const f=pfForm,syms=[..
  $("pfsym").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();clearTimeout(sugT);pfSugDraw()}};
  if(f.sym)symInfo();
  $("pfsave").onclick=()=>{keep();const s=f.sym,q=f.qty,p=f.price;
-  if(!s||!looksCode($("pfsym").value||short(s)))return status("pfast",$("pfsym").value.trim()?"名前で探したときは、下の候補から銘柄を選んでください。":"銘柄を選ぶか、名前かコードで探してください。",true);
+  if(!s||!looksCode($("pfsym").value||short(s))){if($("pfsym").value.trim())pfSugDraw();return status("pfast",$("pfsym").value.trim()?"名前で探したときは、検索欄のすぐ下の候補から銘柄を選んでください。":"銘柄を選ぶか、名前かコードで探してください。",true)};
   if(!ok(q)||q<=0)return status("pfast","株数は0より大きい数を入れてください。",true);
   if(ccyOf(s)==="JPY"&&!Number.isInteger(q))return status("pfast","日本株の株数は整数で入れてください（1株単位まで）。",true);
   if(!ok(p)||p<=0)return status("pfast","1株の値段は0より大きい数を入れてください。",true);
