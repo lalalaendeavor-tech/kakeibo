@@ -116,6 +116,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .ib{width:48px;height:48px;border:1.5px solid var(--ctl);background:var(--card);border-radius:10px;font-size:20px;font-weight:800;cursor:pointer}.ib:disabled{opacity:.35}
 .btn.danger{color:var(--bad);border-color:var(--bad)}
 .note{background:light-dark(#fff8e6,#2a2210);border-left:4px solid light-dark(#b45309,#f0a030);border-radius:8px;padding:10px 12px;font-size:14px;margin:8px 0}
+.sortit,.tabs button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.grip{color:var(--mut);margin-right:6px;font-weight:400;letter-spacing:-2px}
+.lifted{position:relative;z-index:5;background:var(--card);outline:3px solid var(--acc);outline-offset:2px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.28);transform:scale(1.03)}
+.sorting{touch-action:none}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:40;max-width:520px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.toast span{flex:1}.toast button{border:2px solid var(--bg);background:none;color:var(--bg);border-radius:9px;padding:8px 12px;font-weight:800;min-height:44px;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.lifted{transform:none}}
 .mine{grid-column:1/-1;font-size:13px;font-weight:700;margin-top:2px}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
 </style>
@@ -139,6 +146,7 @@ const STOCK_TTL=6*3600e3,QUOTE_TTL=60e3;
 const TAB_DEF={home:"ホーム",find:"割安株",yutai:"株主優待",guide:"用語",compare:"比較",settings:"設定"};
 const TAB_ICON={"home": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z\"/></svg>", "find": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M20 20l-4-4\"/></svg>", "yutai": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3\" y=\"8\" width=\"18\" height=\"5\" rx=\"1\"/><path d=\"M5 13v7h14v-7M12 8v12M12 8C10 4 6 4 6 6.5S10 8 12 8zm0 0c2-4 6-4 6-1.5S14 8 12 8z\"/></svg>", "guide": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z\"/><path d=\"M4 21V5M9 8h6M9 12h6\"/></svg>", "compare": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M5 20V10M12 20V4M19 20v-7\"/></svg>", "settings": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z\"/></svg>"};
 const TAB_DEFAULT=Object.keys(TAB_DEF);
+let axOrder=(()=>{try{const v=JSON.parse(localStorage.getItem("kabu2.axOrder")||"null");return Array.isArray(v)&&v.length===5&&[0,1,2,3,4].every(i=>v.includes(i))?v:[0,1,2,3,4]}catch(e){return[0,1,2,3,4]}})();
 
 
 const $=i=>document.getElementById(i);
@@ -229,7 +237,7 @@ function saveDb(){const keys=Object.keys(db);if(keys.length>250){keys.sort((a,b)
 function stockCard(r,extra=""){const ch=r.pq.change_pct;
  return`<button class="stock" data-open="${esc(r.tk)}"><div><div class="nm">${esc(dname(r))}</div><div class="cd">${esc(short(r.tk))}・${r.mk==="JP"?"日本":"米国"}${extra}</div></div>
  <div><div class="pr">${fp(r.price,r.cur)}</div><div class="ch ${ok(ch)?(ch>=0?"up":"down"):""}">${ok(ch)?pc(ch,2,true):""}</div></div>
- <div class="mini"><span class="badge" style="background:${r.rank[2]}">${r.rank[0]}</span><span>${r.total}点</span>${r.scores.map((s,i)=>`<i title="${AX[i]}"><b style="width:${s*5}%;background:${scColor(s)}"></b></i>`).join("")}</div>${caxCardLine(r)}</button>`}
+ <div class="mini"><span class="badge" style="background:${r.rank[2]}">${r.rank[0]}</span><span>${r.total}点</span>${axOrder.map(i=>{const s=r.scores[i];return`<i title="${AX[i]} ${s}点"><b style="width:${s*5}%;background:${scColor(s)}"></b></i>`}).join("")}</div>${caxCardLine(r)}</button>`}
 const dname=r=>(r.mk==="JP"?r.D.name:(r.D.short_name||r.D.name))||r.tk;
 function placeholderCard(tk,msg){return`<button class="stock" data-open="${esc(tk)}"><div><div class="nm">${esc(short(tk))}</div><div class="cd">${esc(msg)}</div></div><div></div></button>`}
 function bindOpen(root){for(const b of root.querySelectorAll("[data-open]"))b.onclick=()=>openDetail(b.dataset.open)}
@@ -335,8 +343,8 @@ function drawDetail(tk,errMsg){const c=db[tk];if(!c||!c.d)return;const r=analyze
   <div style="margin-top:8px">${comments(r)}</div>
  </div>
  ${yuDetail(r)}
- <h2>5つの評価（各20点）</h2>
- <div class="card">${r.scores.map((s,i)=>`<div class="ax"><div class="h"><span>${AX[i]}</span><span style="color:${scColor(s)}">${s}点</span></div><div class="t"><b style="width:${s*5}%;background:${scColor(s)}"></b></div><div class="hint">${esc(axisWhy(r,i))}</div></div>`).join("")}</div>
+ <h2>5つの評価（各20点）</h2><p class="hint" style="margin:-2px 4px 4px">行を長押しすると、持ち上げて順番を変えられます。点数は変わりません。</p>
+ <div class="card" id="axList">${axOrder.map(i=>{const s=r.scores[i];return`<div class="ax sortit" data-key="${i}"><div class="h"><span><span class="grip" aria-hidden="true">⋮⋮</span>${AX[i]}</span><span style="color:${scColor(s)}">${s}点</span></div><div class="t"><b style="width:${s*5}%;background:${scColor(s)}"></b></div><div class="hint">${esc(axisWhy(r,i))}</div></div>`}).join("")}</div>
  ${caxDetail(r)}
  <h2>理論株価</h2>
  <div class="card">${vbars(r)}<p class="hint">緑は株価より上（割安の可能性）、赤は下（割高の可能性）。縦線が今の株価。前提は「設定」で変えられます。</p></div>
@@ -351,6 +359,7 @@ function drawDetail(tk,errMsg){const c=db[tk];if(!c||!c.d)return;const r=analyze
   <div><b>${fb(r.fcf,r.cur)}</b><span>フリーCF（${r.fsrc}）</span></div><div><b>${ok(num(D.beta))?num(D.beta).toFixed(2):"–"}</b><span>ベータ</span></div><div><b>${pc(num(D.ni_growth),1,true)}</b><span>純利益の伸び（通期・前期比）</span></div></div></details></div>
  ${r.dcfP!==null?`<div class="card"><details><summary>DCFの感応度（割引率×成長率）</summary><p class="hint">前提を上下させたときの理論株価と、今の株価との差。</p>${sens(r)}</details></div>`:""}
  <p class="hint" style="margin:10px 4px">指標は ${ago(Date.now()-c.at)}に取得。データはYahoo Finance（非公式の公開データ）。投資判断の参考で、売買を勧めるものではありません。</p>`;
+bindDetailSort();
  $("star").onclick=()=>{if(wl.includes(tk))wl=wl.filter(x=>x!==tk);else wl.push(tk);S.set("wl",wl);saveDb();drawDetail(tk)}}
 
 /* ================= 割安株を探す ================= */
@@ -429,10 +438,10 @@ function drawFind(){const out=$("fout");if(!out)return;const R=findRes;
  const head=`<h2>${R.market==="ALL"?"日米両方":mkName(R.market)}・${esc(MODE_L[R.mode]||"")}${R.mode==="div"?`（${R.dy}%以上）`:""}：${aOnly?`A以上 ${rows.length}銘柄`:`${rows.length}銘柄`}</h2>
   <p class="hint" style="margin:0 4px">${new Date(R.at).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}に${R.scanned||"多数の"}銘柄から絞り込み、${all.length}銘柄を採点</p>${metaLine?`<p class="hint" style="margin:2px 4px 0">${esc(metaLine)}。</p>`:""}${exLine}${fundLine}`;
  if(!rows.length){out.innerHTML=head+`<div class="card"><p>${all.length?`この条件でA以上になった銘柄はありませんでした。最高は ${esc(dname(all[0]))}（${all[0].total}点）です。`:"この条件に合う銘柄はありませんでした。"}</p><p class="hint">${all.length?"「A判定だけ表示」を外すと全候補を見られます。":""}${R.mode==="div"?"利回りの下限を下げると候補が増えます。":"選び方を変えると別の候補が出ます。"}</p></div>`;return}
- const sorts=[["total","総合"],...(R.mode==="div"?[["dy","配当利回り"]]:[]),...(R.mode==="pgrowth"?[["ng","利益成長"]]:[]),...(caxOn()?[["mine","自分の点"]]:[]),...AX.map((a,i)=>[i,a])];
+ const sorts=[["total","総合"],...(R.mode==="div"?[["dy","配当利回り"]]:[]),...(R.mode==="pgrowth"?[["ng","利益成長"]]:[]),...(caxOn()?[["mine","自分の点"]]:[]),...axOrder.map(i=>[i,AX[i]])];
  out.innerHTML=head+`<div class="chips" style="margin-top:8px" id="fsort">${sorts.map(([k,l])=>`<button data-s="${k}" aria-pressed="${String(k)===String(sortKey)}">${l}順</button>`).join("")}</div>
   ${rows.map(r=>stockCard(r,findExtra(r,R.mode))).join("")}
-  <div class="card"><details><summary>評価軸ごとのトップ3</summary>${AX.map((a,i)=>{const t=[...rows].sort((x,y)=>y.scores[i]-x.scores[i]||y.total-x.total).slice(0,3);
+  <div class="card"><details><summary>評価軸ごとのトップ3</summary>${axOrder.map(i=>{const a=AX[i];const t=[...rows].sort((x,y)=>y.scores[i]-x.scores[i]||y.total-x.total).slice(0,3);
    return`<p style="margin:10px 0 2px;font-weight:800">${a}</p>${t.map((r,k)=>`<div class="hint">${k+1}. <b style="color:var(--ink)">${esc(dname(r))}</b>（${r.scores[i]}点）${esc(axisWhy(r,i))}</div>`).join("")}`}).join("")}</details></div>
   <button class="btn" id="fwl" style="width:100%;margin-top:6px">表示中の銘柄をウォッチリストに入れる</button>`;
  for(const b of $("fsort").querySelectorAll("button"))b.onclick=()=>{const s=b.dataset.s;sortKey=["total","dy","ng","mine"].includes(s)?s:+s;drawFind()};
@@ -583,7 +592,7 @@ function squarify(items,x,y,w,h){const out=[];let rest=items.slice();
  return out}
 const lum=c=>{const v=[1,3,5].map(i=>{const x=parseInt(c.slice(i,i+2),16)/255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4});return .2126*v[0]+.7152*v[1]+.0722*v[2]};
 const txtOn=c=>{const L=lum(c);return (L+.05)/.05>=1.05/(L+.05)?"#111":"#fff"};
-function heatmapHtml(){const HMC=HM_C.concat(caxOn()?cax.map((a,i)=>["c"+i,a.name]).concat([["cmine","自分の点"]]):[]);if(!HMC.some(([k])=>k===hmColor))hmColor="chg";const rows=wl.map(t=>db[t]&&db[t].d?analyze(t,db[t].d):null).filter(Boolean);
+function heatmapHtml(){const HMC=HM_C.slice(0,2).concat(axOrder.map(i=>[String(i),AX[i]]),HM_C.slice(7)).concat(caxOn()?cax.map((a,i)=>["c"+i,a.name]).concat([["cmine","自分の点"]]):[]);if(!HMC.some(([k])=>k===hmColor))hmColor="chg";const rows=wl.map(t=>db[t]&&db[t].d?analyze(t,db[t].d):null).filter(Boolean);
  if(!rows.length)return`<div class="empty">ウォッチリストの銘柄を読み込むと、ここに色分けして並びます。</div>`;
  const fx=quotes["JPY=X"]&&quotes["JPY=X"].q&&ok(quotes["JPY=X"].q.price)?quotes["JPY=X"].q.price:150;
  let it=rows.map(r=>{let w=1;if(hmSize==="mc"){const mc=num(r.D.market_cap);w=ok(mc)&&mc>0?(r.cur==="USD"?mc*fx:mc):0}return{r,w}});
@@ -613,9 +622,9 @@ function renderCompare(){setTitle("比較");$("refresh").hidden=false;
  const cell=v=>ok(v)?`<td class="n ${v>=0?"good":"bad"}">${pc(v,0,true)}</td>`:`<td class="n hint">–</td>`;
  const W=Math.round(Math.max(300,Math.min(720,($("main")?.clientWidth||360)-30))),H=Math.round(W*.55),pts=rows.filter(r=>ok(r.dMed)),ys=pts.map(r=>Math.max(-100,Math.min(150,r.dMed))),y0=Math.min(-40,...ys),y1=Math.max(40,...ys),X=v=>30+v/100*(W-50),Y=v=>H-26-(v-y0)/(y1-y0)*(H-46);
  $("main").innerHTML=`<p class="hint" style="margin:4px">ウォッチリストの銘柄を点数順に並べています。行を押すと詳細を開きます。</p>
- <div class="card scroll"><table><tr><th>銘柄</th><th class="n">点</th>${AX.map(a=>`<th class="n">${a.slice(0,2)}</th>`).join("")}${caxOn()?cax.map(a=>`<th class="n">${esc(a.name.slice(0,4))}</th>`).join("")+`<th class="n">自分<br>の点</th>`:""}<th class="n">株価</th><th class="n">理論<br>中央値</th></tr>
+ <div class="card scroll"><table><tr><th>銘柄</th><th class="n">点</th>${axOrder.map(i=>`<th class="n">${AX[i].slice(0,2)}</th>`).join("")}${caxOn()?cax.map(a=>`<th class="n">${esc(a.name.slice(0,4))}</th>`).join("")+`<th class="n">自分<br>の点</th>`:""}<th class="n">株価</th><th class="n">理論<br>中央値</th></tr>
  ${rows.map(r=>`<tr data-open="${esc(r.tk)}" style="cursor:pointer"><td><b>${esc(short(r.tk))}</b><br><span class="hint">${esc(String(dname(r)).slice(0,12))}</span></td><td class="n"><span class="badge" style="background:${r.rank[2]};font-size:12px;height:20px;min-width:22px">${r.rank[0]}</span> <b>${r.total}</b></td>
- ${r.scores.map(s=>`<td class="n" style="color:${scColor(s)};font-weight:800">${s}</td>`).join("")}${(c=>c?c.it.map(x=>`<td class="n" style="color:${scColor(x.s)};font-weight:800">${x.v===null?"10*":x.s}</td>`).join("")+`<td class="n"><b>${c.pct}%</b></td>`:"")(caxAll(r))}<td class="n">${fp(r.price,r.cur)}</td>${cell(r.dMed)}</tr>`).join("")}</table></div>
+ ${axOrder.map(i=>{const s=r.scores[i];return`<td class="n" style="color:${scColor(s)};font-weight:800">${s}</td>`}).join("")}${(c=>c?c.it.map(x=>`<td class="n" style="color:${scColor(x.s)};font-weight:800">${x.v===null?"10*":x.s}</td>`).join("")+`<td class="n"><b>${c.pct}%</b></td>`:"")(caxAll(r))}<td class="n">${fp(r.price,r.cur)}</td>${cell(r.dMed)}</tr>`).join("")}</table></div>
  ${pts.length?`<h2>点数と割安度のマップ</h2><div class="card"><svg viewBox="0 0 ${W} ${H}" width="100%" class="chart" role="img" aria-label="点数と割安度">
   <line x1="${X(0)}" y1="${Y(0)}" x2="${X(100)}" y2="${Y(0)}" stroke="var(--mut)" stroke-dasharray="4"/><line x1="${X(70)}" y1="8" x2="${X(70)}" y2="${H-26}" stroke="var(--mut)" stroke-dasharray="4"/>
   <text x="${X(70)+4}" y="18">A判定 70点</text><text x="${X(100)}" y="${Y(0)-4}" text-anchor="end">理論株価＝株価</text><text x="${W/2}" y="${H-6}" text-anchor="middle">総合点 →（右上ほど高得点で割安）</text>
@@ -623,7 +632,7 @@ function renderCompare(){setTitle("比較");$("refresh").hidden=false;
  ${caxOn()?`<p class="hint" style="margin:4px">自分の軸の「10*」は、データが無いため10点にした印です。自分の点は 標準の総合点＋自分の軸 を満点（100＋20×軸の数）で割った割合です。</p>`:""}<button class="btn" id="csv" style="width:100%">表をCSVでコピー</button><div id="cst" class="status"></div>`;
  bindOpen($("main"));
  $("csv").onclick=async()=>{const q=s=>`"${String(s??"").replace(/"/g,'""')}"`,f=v=>ok(v)?Math.round(v*100)/100:"";
-  const cx=caxOn()?cax.map(a=>q(a.name)).join(",")+",自分の点%,":"";const t=["コード,銘柄名,総合,ランク,"+AX.join(",")+","+cx+"株価,通貨,中央値乖離%,PER,PBR,配当利回り%",...rows.map(r=>{const c=caxAll(r);return[r.tk,q(r.D.name),r.total,r.rank[0],...r.scores,...(c?[...c.it.map(x=>x.s),c.pct]:[]),r.price,r.cur,f(r.dMed),f(r.per),f(r.pbr),f(r.dy)].join(",")})].join("\n");
+  const cx=caxOn()?cax.map(a=>q(a.name)).join(",")+",自分の点%,":"";const t=["コード,銘柄名,総合,ランク,"+axOrder.map(i=>AX[i]).join(",")+","+cx+"株価,通貨,中央値乖離%,PER,PBR,配当利回り%",...rows.map(r=>{const c=caxAll(r);return[r.tk,q(r.D.name),r.total,r.rank[0],...axOrder.map(i=>r.scores[i]),...(c?[...c.it.map(x=>x.s),c.pct]:[]),r.price,r.cur,f(r.dMed),f(r.per),f(r.pbr),f(r.dy)].join(",")})].join("\n");
   try{await navigator.clipboard.writeText(t);status("cst","コピーしました。メモやスプレッドシートに貼り付けられます。")}catch(e){status("cst","コピーできませんでした。",true)}}}
 
 
@@ -634,10 +643,39 @@ function guideTable(k,rev,unit){const pts=[20,16,12,8];
  const idx=rev?[0,1,2,3]:[3,2,1,0];
  return`<div class="scroll"><table class="tb"><tr><th>点</th><th class="n">日本株</th><th class="n">米国株</th></tr>${pts.map((pt,j)=>`<tr><td>${pt}点</td><td class="n">${cell("JP",idx[j])}</td><td class="n">${cell("US",idx[j])}</td></tr>`).join("")}<tr><td>4点</td><td class="n">${rev?`${TH.JP[k][3]}${unit}超`:`${TH.JP[k][0]}${unit}未満`}</td><td class="n">${rev?`${TH.US[k][3]}${unit}超`:`${TH.US[k][0]}${unit}未満`}</td></tr></table></div>`}
 function renderGuide(){setTitle("用語と点数");$("refresh").hidden=true;
+ const GAX=[` <details><summary>割安性（PER・PBR）</summary>
+  <dl><dt>PER（株価収益率）</dt><dd>株価が1株あたりの純利益（EPS）の何倍か。「今の利益で何年分の株価か」の目安で、低いほど割安です。直近1年の実績の利益で計算します。赤字だとマイナスになり4点です。</dd>
+  <dt>PBR（株価純資産倍率）</dt><dd>株価が1株あたりの純資産（BPS）の何倍か。1倍を下回ると、会社を解散したときの価値より株価が安いとも言えます。低いほど割安です。</dd></dl>
+  <p><b>PERの点</b></p>${guideTable("per",true,"倍")}
+  <p><b>PBRの点</b></p>${guideTable("pbr",true,"倍")}
+ </details>
+`,` <details><summary>収益性（ROE・営業利益率）</summary>
+  <dl><dt>ROE（自己資本利益率）</dt><dd>株主のお金（自己資本）でどれだけ純利益を出したか。お金を効率よく増やせる会社ほど高くなります。</dd>
+  <dt>営業利益率</dt><dd>売上のうち、本業のもうけ（営業利益）が何%残るか。高いほど稼ぐ力が強い会社です。</dd></dl>
+  <p>銀行・保険・証券などの金融業は営業利益の形が違うため、ROEだけで採点します。</p>
+  <p><b>ROEの点</b></p>${guideTable("roe",false,"%")}
+  <p><b>営業利益率の点</b></p>${guideTable("opm",false,"%")}
+ </details>
+`,` <details><summary>成長性（売上成長率）</summary>
+  <dl><dt>売上成長率</dt><dd>直近の四半期の売上が、1年前の同じ四半期より何%増えたか（Yahoo Financeの値）。取れないときは、過去数年の通期の売上の年平均の伸びを使います。利益ではなく売上の伸びだけを見ています。</dd></dl>
+  ${guideTable("gr",false,"%")}
+ </details>
+`,` <details><summary>財務（有利子負債÷自己資本）</summary>
+  <dl><dt>有利子負債÷自己資本</dt><dd>利息を払う借金（借入金や社債）が、自己資本の何%あるか。低いほど借金に頼らず、景気が悪くなっても倒れにくい会社です。借金ゼロは20点、自己資本がマイナス（債務超過）は4点です。</dd></dl>
+  <p>金融業は預金なども負債に入り、比べても意味がないため、一律12点にしています。</p>
+  ${guideTable("de",true,"%")}
+ </details>
+`,` <details><summary>配当（配当利回り）</summary>
+  <dl><dt>配当利回り</dt><dd>1年間にもらえる1株あたりの配当が、株価の何%か。会社の予想配当で計算します。予想が前年の実績の2倍を超えるときは、データの誤りが多いため実績で計算します。</dd>
+  <dt>配当性向</dt><dd>純利益のうち何%を配当に回しているか。100%を超えると利益以上に配っていて、減配のおそれがあります（点数には入れず、注意点として表示）。</dd></dl>
+  ${guideTable("div",false,"%")}
+ </details>
+`];
+
  const rk=[85,70,55,40,0].map(v=>[v,...rank(v)]);
  const pv=(m,k)=>`${P[m][k]}${k==="tper"?"倍":"%"}${P[m][k]!==DEF[m][k]?`（初期値 ${DEF[m][k]}${k==="tper"?"倍":"%"}）`:""}`;
  $("main").innerHTML=`<div class="card gd">
- <p style="margin-top:0">銘柄の画面に出る点数と言葉の意味をまとめました。数値の境目は、アプリが実際に採点に使っている値をそのまま表示しています。</p>
+ <p style="margin-top:0">銘柄の画面に出る点数と言葉の意味をまとめました。評価軸の説明は、あなたが決めた軸の並び順で出ます。数値の境目は、アプリが実際に採点に使っている値をそのまま表示しています。</p>
  <details open><summary>総合点とランク</summary>
   <p>5つの評価軸（割安性・収益性・成長性・財務・配当）をそれぞれ20点満点でつけ、合計した100点満点が総合点です。物差しは日本株と米国株で分けていて、それぞれの市場の平均的な水準を真ん中に置いています。米国株は全体にPERもROEも高めなので、物差しも高めにしています。たとえばPER 15倍は、日本株では${sc(15,TH.JP.per,true)}点、米国株では${sc(15,TH.US.per,true)}点です。</p>
   <div class="scroll"><table class="tb"><tr><th>ランク</th><th>総合点</th><th>意味</th></tr>${rk.map(([v,l,t,c],i)=>`<tr><td><span class="badge" style="background:${c}">${l}</span></td><td>${i<4?v+"点以上":"40点未満"}</td><td>${t}</td></tr>`).join("")}</table></div>
@@ -648,33 +686,7 @@ function renderGuide(){setTitle("用語と点数");$("refresh").hidden=true;
   <li>1つの軸に指標が2つあるとき（割安性・収益性）は、2つの点の平均を四捨五入します。</li>
   <li>色は16点以上が緑、12点が黄土色、8点がオレンジ、4点が赤です。色の見え方に関係なく分かるよう、点数の数字と棒の長さも必ず一緒に出しています。</li></ul>
  </details>
- <details><summary>割安性（PER・PBR）</summary>
-  <dl><dt>PER（株価収益率）</dt><dd>株価が1株あたりの純利益（EPS）の何倍か。「今の利益で何年分の株価か」の目安で、低いほど割安です。直近1年の実績の利益で計算します。赤字だとマイナスになり4点です。</dd>
-  <dt>PBR（株価純資産倍率）</dt><dd>株価が1株あたりの純資産（BPS）の何倍か。1倍を下回ると、会社を解散したときの価値より株価が安いとも言えます。低いほど割安です。</dd></dl>
-  <p><b>PERの点</b></p>${guideTable("per",true,"倍")}
-  <p><b>PBRの点</b></p>${guideTable("pbr",true,"倍")}
- </details>
- <details><summary>収益性（ROE・営業利益率）</summary>
-  <dl><dt>ROE（自己資本利益率）</dt><dd>株主のお金（自己資本）でどれだけ純利益を出したか。お金を効率よく増やせる会社ほど高くなります。</dd>
-  <dt>営業利益率</dt><dd>売上のうち、本業のもうけ（営業利益）が何%残るか。高いほど稼ぐ力が強い会社です。</dd></dl>
-  <p>銀行・保険・証券などの金融業は営業利益の形が違うため、ROEだけで採点します。</p>
-  <p><b>ROEの点</b></p>${guideTable("roe",false,"%")}
-  <p><b>営業利益率の点</b></p>${guideTable("opm",false,"%")}
- </details>
- <details><summary>成長性（売上成長率）</summary>
-  <dl><dt>売上成長率</dt><dd>直近の四半期の売上が、1年前の同じ四半期より何%増えたか（Yahoo Financeの値）。取れないときは、過去数年の通期の売上の年平均の伸びを使います。利益ではなく売上の伸びだけを見ています。</dd></dl>
-  ${guideTable("gr",false,"%")}
- </details>
- <details><summary>財務（有利子負債÷自己資本）</summary>
-  <dl><dt>有利子負債÷自己資本</dt><dd>利息を払う借金（借入金や社債）が、自己資本の何%あるか。低いほど借金に頼らず、景気が悪くなっても倒れにくい会社です。借金ゼロは20点、自己資本がマイナス（債務超過）は4点です。</dd></dl>
-  <p>金融業は預金なども負債に入り、比べても意味がないため、一律12点にしています。</p>
-  ${guideTable("de",true,"%")}
- </details>
- <details><summary>配当（配当利回り）</summary>
-  <dl><dt>配当利回り</dt><dd>1年間にもらえる1株あたりの配当が、株価の何%か。会社の予想配当で計算します。予想が前年の実績の2倍を超えるときは、データの誤りが多いため実績で計算します。</dd>
-  <dt>配当性向</dt><dd>純利益のうち何%を配当に回しているか。100%を超えると利益以上に配っていて、減配のおそれがあります（点数には入れず、注意点として表示）。</dd></dl>
-  ${guideTable("div",false,"%")}
- </details>
+ ${axOrder.map(i=>GAX[i]).join("")}
  <details><summary>理論株価</summary>
   <p>「この会社の価値から見て、株価はいくらくらいが妥当か」を4つの方法で計算し、計算できたものの中央値を出します。株価より上なら緑（割安の可能性）、下なら赤です。前提は「設定」で変えられ、今の前提は下のとおりです。</p>
   <dl><dt>グレアム数</dt><dd>√（22.5 × EPS × BPS）。利益と純資産の両方から見た控えめな株価の目安です。赤字や債務超過だと出ません。</dd>
@@ -760,7 +772,7 @@ function caxCardLine(r){const c=caxAll(r);return c?`<div class="mine">自分の�
 function caxDetail(r){const st=caxStored();
  if(!caxOn())return st?`<h2>自分の評価軸</h2><div class="card"><p class="hint" style="margin:0">自分の評価軸は鍵がかかっています。「設定」で合言葉を入れて開くと、ここに点が出ます。</p></div>`:"";
  const c=caxAll(r);
- return`<h2>自分の評価軸（各20点）</h2><div class="card">${c.it.map(x=>`<div class="ax"><div class="h"><span>${esc(x.a.name)}</span><span style="color:${scColor(x.s)}">${x.s}点</span></div><div class="t"><b style="width:${x.s*5}%;background:${scColor(x.s)}"></b></div>
+ return`<h2>自分の評価軸（各20点）</h2><div class="card" id="caxList">${c.it.map((x,ci)=>`<div class="ax sortit" data-key="${ci}"><div class="h"><span><span class="grip" aria-hidden="true">⋮⋮</span>${esc(x.a.name)}</span><span style="color:${scColor(x.s)}">${x.s}点</span></div><div class="t"><b style="width:${x.s*5}%;background:${scColor(x.s)}"></b></div>
   <div class="hint">${esc(x.m?x.m.l:"")} ${x.v===null?"データなし（10点）":fmtV(x.v,x.m.u)}・${x.a.dir==="high"?"高いほど良い":"低いほど良い"}</div></div>`).join("")}
   <p style="margin:10px 0 0;font-weight:800">自分の点 ${c.mine}／${c.max}点（${c.pct}%）</p><p class="hint" style="margin:2px 0 0">標準の総合点 ${r.total}点＋自分の軸 ${c.sum}点。ランク（${r.rank[0]}）は標準の100点満点のままです。</p></div>`}
 
@@ -788,7 +800,7 @@ function drawCax(msg,err){const box=$("caxBox");if(!box)return;const st=caxStore
   if(msg)status("cst2",msg,err);return}
  // 開いている
  const list=cax.map((a,i)=>{const m=cmet(a.k);return`<div class="lst"><div class="nm">${esc(a.name)}<div class="hint" style="font-weight:400">${esc(m?m.l:"")}・${a.dir==="high"?"高いほど良い":"低いほど良い"}<br>日本株 ${a.t.JP.join(" / ")}　米国株 ${a.t.US.join(" / ")}${m&&m.u?" "+m.u:""}</div></div>
-  <button class="btn" data-ced="${i}">直す</button><button class="btn danger" data-cdel="${i}">消す</button></div>`}).join("");
+  <button class="ib" data-cup="${i}" ${i===0?"disabled":""} aria-label="${esc(a.name)}を上へ">↑</button><button class="ib" data-cdn="${i}" ${i===cax.length-1?"disabled":""} aria-label="${esc(a.name)}を下へ">↓</button><button class="btn" data-ced="${i}">直す</button><button class="btn danger" data-cdel="${i}">消す</button></div>`}).join("");
  box.innerHTML=`<p style="margin-top:0">🔓 開いています。点は銘柄の詳細、ウォッチリスト、割安株、比較、ヒートマップに「自分の点」として出ます。</p>
   ${cax.length?`<div>${list}</div>`:`<p class="hint">まだ軸がありません。</p>`}
   <div id="cform"></div>
@@ -798,6 +810,7 @@ function drawCax(msg,err){const box=$("caxBox");if(!box)return;const st=caxStore
   <details style="margin-top:8px"><summary>自分の軸をすべて消す</summary><p class="hint">自分の評価軸と合言葉の設定を消します。ウォッチリストと設定は残ります。</p><button class="btn danger" id="cwipe" style="width:100%">自分の軸をすべて消す</button></details>`;
  if(msg)status("cst2",msg,err);
  if(caxUndo){const s2=$("cst2");s2.innerHTML+=` <button class="btn" id="cundo">元に戻す</button>`;$("cundo").onclick=async()=>{cax.splice(caxUndo.i,0,caxUndo.a);caxUndo=null;await caxSave();drawCax("元に戻しました。");redrawAll()}}
+ for(const b of box.querySelectorAll("[data-cup],[data-cdn]"))b.onclick=()=>{const i=+(b.dataset.cup??b.dataset.cdn),j=i+(b.dataset.cup!==undefined?-1:1);if(j<0||j>=cax.length)return;const keys=cax.map((_,k)=>String(k));[keys[i],keys[j]]=[keys[j],keys[i]];setCaxOrder(keys,cax.slice())};
  for(const b of box.querySelectorAll("[data-ced]"))b.onclick=()=>{caxEdit=+b.dataset.ced;axisForm()};
  for(const b of box.querySelectorAll("[data-cdel]"))b.onclick=async()=>{const i=+b.dataset.cdel;caxUndo={i,a:cax[i]};cax.splice(i,1);await caxSave();drawCax(`「${caxUndo.a.name}」を消しました。`);redrawAll()};
  if($("cadd"))$("cadd").onclick=()=>{caxEdit=-1;axisForm()};
@@ -833,23 +846,66 @@ function axisForm(){const f=$("cform");if(!f)return;const ed=caxEdit>=0?cax[caxE
  draw()}
 function redrawAll(){/* 点数を見せている画面は、開いたときにその場で計算するので、ここでは何もしない */}
 
+/* ================= 長押しで並べ替え ================= */
+// 0.5秒動かさずに押し続けると持ち上がる。その前に指が10px以上動いたら、普通のスクロールとして扱う。
+// 持ち上げている間だけスクロールを止め、離すと決まる。離したあとのタップは無視し、決まったら「元に戻す」を出す。
+const LONG_MS=500;let toastTimer=null;
+function toast(msg,undo){let el=$("toast");if(!el){el=document.createElement("div");el.id="toast";el.className="toast";el.setAttribute("role","status");document.body.appendChild(el)}
+ el.innerHTML=`<span>${esc(msg)}</span>${undo?`<button id="toastUndo">元に戻す</button>`:""}`;el.hidden=false;
+ if(undo)$("toastUndo").onclick=()=>{undo();el.hidden=true};clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el.hidden=true},undo?7000:3500)}
+function sortable(box,axis,onDrop){if(!box||box.dataset.sortable)return;box.dataset.sortable="1";
+ let timer=null,st=null,drag=null;const items=()=>[...box.querySelectorAll(":scope > [data-key]")];
+ const clear=()=>{clearTimeout(timer);timer=null;st=null};
+ box.addEventListener("pointerdown",e=>{if(e.button>0)return;const it=e.target.closest("[data-key]");if(!it||it.parentElement!==box)return;
+  clear();st={x:e.clientX,y:e.clientY,it,id:e.pointerId};
+  timer=setTimeout(()=>{if(!st)return;drag={it,before:items().map(x=>x.dataset.key)};it.classList.add("lifted");box.classList.add("sorting");
+   try{it.setPointerCapture(st.id)}catch(_){}if(navigator.vibrate)navigator.vibrate(12);toast(axis==="x"?"タブを持ち上げました。左右に動かして離すと決まります。":"持ち上げました。上下に動かして離すと決まります。")},LONG_MS)});
+ box.addEventListener("pointermove",e=>{if(!st)return;
+  if(!drag){if(Math.hypot(e.clientX-st.x,e.clientY-st.y)>10)clear();return}
+  e.preventDefault();const p=axis==="x"?e.clientX:e.clientY,me=drag.it.getBoundingClientRect(),mePos=axis==="x"?me.left:me.top;
+  for(const o of items()){if(o===drag.it)continue;const r=o.getBoundingClientRect(),pos=axis==="x"?r.left:r.top,mid=axis==="x"?r.left+r.width/2:r.top+r.height/2;
+   if(pos<mePos&&p<mid){o.before(drag.it);break}if(pos>mePos&&p>mid){o.after(drag.it);break}}});
+ const end=cancel=>{if(!drag){clear();return}const d=drag;drag=null;clear();d.it.classList.remove("lifted");box.classList.remove("sorting");
+  const stop=ev=>{ev.stopPropagation();ev.preventDefault()};box.addEventListener("click",stop,{capture:true,once:true});setTimeout(()=>box.removeEventListener("click",stop,{capture:true}),500);
+  const after=items().map(x=>x.dataset.key);
+  if(cancel||after.join()===d.before.join()){onDrop(d.before,d.before,true);toast(cancel?"並べ替えをやめました。":"並びは変わっていません。");return}
+  onDrop(after,d.before,false)};
+ box.addEventListener("pointerup",()=>end(false));box.addEventListener("pointercancel",()=>end(true));
+ box.addEventListener("contextmenu",e=>{if(e.target.closest("[data-key]"))e.preventDefault()});
+ box.addEventListener("touchmove",e=>{if(drag)e.preventDefault()},{passive:false})}
+function setAxOrder(v,prev){axOrder=v;S.set("axOrder",axOrder);redrawView();if(prev)toast("評価軸の並びを変えました。",()=>{axOrder=prev;S.set("axOrder",axOrder);redrawView()})}
+async function setCaxOrder(keys,prevAxes){if(!caxOn())return;cax=keys.map(k=>cax[+k]);await caxSave();redrawView();
+ if(prevAxes)toast("自分の軸の並びを変えました。",async()=>{if(!caxOn())return;cax=prevAxes;await caxSave();redrawView()})}
+function setTabOrder(v,prev){tabOrder=v;S.set("tabOrder",tabOrder);renderTabs();if(view==="settings")drawDisplay();if(prev)toast("タブの並びを変えました。",()=>{tabOrder=prev;S.set("tabOrder",tabOrder);renderTabs();if(view==="settings")drawDisplay()})}
+function redrawView(){if(view==="detail"&&detailSym)drawDetail(detailSym);else if(view==="settings"){drawDisplay();drawCax()}else go(view)}
+function bindDetailSort(){sortable($("axList"),"y",(after,before,cancel)=>{if(cancel){redrawView();return}setAxOrder(after.map(Number),before.map(Number))});
+ sortable($("caxList"),"y",(after,before,cancel)=>{if(cancel||!caxOn()){redrawView();return}const prev=cax.slice();setCaxOrder(after,prev)})}
+
 /* ================= 表示（モードとタブの並び） ================= */
 let theme=S.get("theme","auto"),tabOrder=S.get("tabOrder",null),tabUndo=null;
 if(!Array.isArray(tabOrder)||tabOrder.length!==TAB_DEFAULT.length||!TAB_DEFAULT.every(t=>tabOrder.includes(t)))tabOrder=TAB_DEFAULT.slice();
 function applyTheme(){const r=document.documentElement;if(theme==="light"||theme==="dark")r.dataset.theme=theme;else delete r.dataset.theme;
  const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=getComputedStyle(document.body).getPropertyValue("background-color")||"#e4002b"}
-function renderTabs(){$("tabs").innerHTML=tabOrder.map(v=>`<button data-v="${v}" aria-current="${v===view||(view==="detail"&&v===lastTab)}">${TAB_ICON[v]}${TAB_DEF[v]}</button>`).join("");
+function renderTabs(){$("tabs").innerHTML=tabOrder.map(v=>`<button data-v="${v}" data-key="${v}" aria-current="${v===view||(view==="detail"&&v===lastTab)}">${TAB_ICON[v]}${TAB_DEF[v]}</button>`).join("");
  for(const b of $("tabs").querySelectorAll("button"))b.onclick=()=>{if(view==="detail")history.replaceState(null,"");go(b.dataset.v)}}
 function drawDisplay(msg){const box=$("dispBox");if(!box)return;
  box.innerHTML=`<p style="margin:0 0 6px;font-weight:700">表示のモード</p><div class="seg" id="thm">${[["auto","自動"],["light","ホワイト"],["dark","ダーク"]].map(([k,l])=>`<button data-k="${k}" aria-pressed="${theme===k}">${l}</button>`).join("")}</div>
  <p class="hint" style="margin:4px 0 0">自動はiPhoneの「外観モード」（ライト／ダーク）に合わせます。選んだモードは開き直しても残ります。</p><p style="margin:16px 0 2px;font-weight:700">下のタブの並び</p><p class="hint" style="margin:0 0 4px">↑↓で1つずつ動かします。押し間違えても、もう一度押せば戻せます。</p>
  <div>${tabOrder.map((v,i)=>`<div class="lst"><div class="nm">${i+1}. ${TAB_DEF[v]}${v==="guide"?"（用語と点数）":""}</div><button class="ib" data-up="${i}" ${i===0?"disabled":""} aria-label="${TAB_DEF[v]}を左へ">↑</button><button class="ib" data-dn="${i}" ${i===tabOrder.length-1?"disabled":""} aria-label="${TAB_DEF[v]}を右へ">↓</button></div>`).join("")}</div>
- <div class="row" style="margin-top:8px"><button class="btn" id="tabrst">はじめの並びに戻す</button>${tabUndo?`<button class="btn" id="tabundo">元に戻す</button>`:""}</div><div id="dst" class="status"></div>`;
+ <div class="row" style="margin-top:8px"><button class="btn" id="tabrst">はじめの並びに戻す</button>${tabUndo?`<button class="btn" id="tabundo">元に戻す</button>`:""}</div>
+ <p style="margin:18px 0 2px;font-weight:700">評価軸の並び</p><p class="hint" style="margin:0 0 4px">銘柄の詳細・ウォッチリストの棒・比較・ヒートマップ・並べ替え・「用語と点数」の順番がそろって変わります。点数とランクは変わりません。</p>
+ <div>${axOrder.map((ax,i)=>`<div class="lst"><div class="nm">${i+1}. ${AX[ax]}</div><button class="ib" data-aup="${i}" ${i===0?"disabled":""} aria-label="${AX[ax]}を上へ">↑</button><button class="ib" data-adn="${i}" ${i===4?"disabled":""} aria-label="${AX[ax]}を下へ">↓</button></div>`).join("")}</div>
+ <div class="row" style="margin-top:8px"><button class="btn" id="axrst">評価軸をはじめの並びに戻す</button></div>
+ <p class="hint" style="margin:8px 0 0">下のタブと、銘柄の詳細の評価軸は、長押しして持ち上げても動かせます。</p><div id="dst" class="status"></div>`;
  if(msg)status("dst",msg);
  for(const b of $("thm").querySelectorAll("button"))b.onclick=()=>{theme=b.dataset.k;S.set("theme",theme);applyTheme();drawDisplay()};
  const mv=(i,d)=>{const j=i+d;if(j<0||j>=tabOrder.length)return;tabUndo=null;[tabOrder[i],tabOrder[j]]=[tabOrder[j],tabOrder[i]];S.set("tabOrder",tabOrder);renderTabs();drawDisplay();const btn=$("dispBox").querySelector(`[data-${d<0?"up":"dn"}="${j}"]`)||$("dispBox").querySelector(`[data-${d<0?"dn":"up"}="${j}"]`);if(btn)btn.focus()};
  for(const b of box.querySelectorAll("[data-up]"))b.onclick=()=>mv(+b.dataset.up,-1);
  for(const b of box.querySelectorAll("[data-dn]"))b.onclick=()=>mv(+b.dataset.dn,1);
+ const amv=(i,d)=>{const j=i+d;if(j<0||j>4)return;const prev=axOrder.slice(),v=axOrder.slice();[v[i],v[j]]=[v[j],v[i]];setAxOrder(v,prev);const b=$("dispBox").querySelector(`[data-${d<0?"aup":"adn"}="${j}"]`)||$("dispBox").querySelector(`[data-${d<0?"adn":"aup"}="${j}"]`);if(b)b.focus()};
+ for(const b of box.querySelectorAll("[data-aup]"))b.onclick=()=>amv(+b.dataset.aup,-1);
+ for(const b of box.querySelectorAll("[data-adn]"))b.onclick=()=>amv(+b.dataset.adn,1);
+ $("axrst").onclick=()=>{if(axOrder.join()==="0,1,2,3,4")return status("dst","評価軸はすでにはじめの並びです。");setAxOrder([0,1,2,3,4],axOrder.slice())};
  $("tabrst").onclick=()=>{if(tabOrder.join()===TAB_DEFAULT.join())return status("dst","すでにはじめの並びです。");tabUndo=tabOrder.slice();tabOrder=TAB_DEFAULT.slice();S.set("tabOrder",tabOrder);renderTabs();drawDisplay("はじめの並びに戻しました。")};
  if($("tabundo"))$("tabundo").onclick=()=>{tabOrder=tabUndo;tabUndo=null;S.set("tabOrder",tabOrder);renderTabs();drawDisplay("前の並びに戻しました。")}}
 
@@ -921,6 +977,7 @@ addEventListener("popstate",()=>{if(view==="detail")go(lastTab)});
 $("refresh").onclick=()=>{if(view==="home")loadWatch(true);else if(view==="detail"&&detailSym)openDetail(detailSym,true);else if(view==="yutai")loadYutai(true);else if(view==="compare"){getQuotes(wl).then(renderCompare).catch(()=>{})}};
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&view==="home")loadWatch(false)});
 applyTheme();
+sortable($("tabs"),"x",(after,before,cancel)=>{if(cancel){renderTabs();return}setTabOrder(after,before)});
 go(tabOrder[0]==="settings"||tabOrder[0]==="guide"?tabOrder[0]:"home");
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",applyTheme);
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
