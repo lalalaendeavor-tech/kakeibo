@@ -589,12 +589,12 @@ const ETF_DEST={all:"すべて",JP:"日本株",US:"米国株"};const DEST_L={JP:
 const nk=s=>String(s||"").normalize("NFKC");
 // 投資先：名前に全世界・先進国・新興国・国名があれば「世界・その他」。なければ組み入れ上位から（サーバーの判定）
 function etfDest(x){const nm=nk(x.name);
- if(/ACWI|全世界|オール・?カントリー|先進国|コクサイ|KOKUSAI|新興国|エマージング|インド|Nifty|サウジ|ユーロ|欧州|豪州|中国|アジア|ASEAN|ベトナム|ブラジル|World/i.test(nm))return"WORLD";
+ if(/ACWI|全世界|オール・?カントリー|先進国|MSCI.?K|外国株式|海外|コクサイ|KOKUSAI|新興国|エマージング|インド|Nifty|サウジ|ユーロ|欧州|豪州|中国|アジア|ASEAN|ベトナム|ブラジル|World/i.test(nm))return"WORLD";
  if(x.region==="JP")return"JP";if(x.region==="US")return"US";if(x.region==="WORLD")return"WORLD";return null}
 // 同じ指数に連動するETF（名前で見分ける）。為替ヘッジのあり・なしは値動きが違うため分ける
 const IDX=[[/日経平均高配当株?50/,"日経平均高配当株50"],[/日経半導体/,"日経半導体株指数"],[/JPX.?日経(インデックス)?400|日経400/,"JPX日経400"],
  [/東証REIT\s?Core|REIT\s?Core/i,"東証REIT Core指数"],[/東証REIT|Jリート\(東証REIT/i,"東証REIT指数"],
- [/日経225|日経平均(?!高配当|株主還元)|Nikkei\s?225/i,"日経225"],[/(TOPIX|トピックス)(?!\s?(Core|高配当|Ex|-?17|100|500|グロース))/i,"TOPIX"],
+ [/日経225|日経平均(?!高配当|株主還元)|Nikkei\s?225|(?<![0-9])225(?![0-9])/i,"日経225"],[/(TOPIX|トピックス)(?!\s?(Core|高配当|Ex|-?17|100|500|グロース))/i,"TOPIX"],
  [/NASDAQ\s?100|ナスダック\s?100|NASDAQ百|QQQ/i,"NASDAQ100"],[/S&P\s?500(?!\s?(イコール|配当|キャッシュ|除く|プレミアム))|SPDR S&P 500|スパイダー S&P500/i,"S&P500"],
  [/ダウ(工業株30種|平均)|NYダウ/,"NYダウ"],[/MSCI.?K|コクサイ|KOKUSAI/i,"MSCIコクサイ（先進国）"],[/ACWI|全世界/i,"全世界株（MSCI ACWI）"]];
 function etfIndex(name){const nm=nk(name);const h=/ヘッジあり|ヘッジ有|ヘ有|Iヘッジ有/.test(nm)?"為替ヘッジあり":/ヘッジ/.test(nm)||/S&P|NASDAQ|ナスダック|ダウ|ACWI|コクサイ|KOKUSAI|全世界|QQQ/i.test(nm)?"為替ヘッジなし":"";
