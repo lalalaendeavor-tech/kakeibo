@@ -122,7 +122,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .sorting{touch-action:none}
 .toast{position:fixed;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:40;max-width:520px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 .toast span{flex:1}.toast button{border:2px solid var(--bg);background:none;color:var(--bg);border-radius:9px;padding:8px 12px;font-weight:800;min-height:44px;cursor:pointer}
-@media(prefers-reduced-motion:reduce){.lifted{transform:none}}
+[hidden]{display:none!important}
+.toast{transition:opacity .3s ease,transform .3s ease}.toast.out{opacity:0;transform:translateY(8px);pointer-events:none}
+@media(prefers-reduced-motion:reduce){.lifted{transform:none}.toast{transition:none}.toast.out{transform:none}}
 .mine{grid-column:1/-1;font-size:13px;font-weight:700;margin-top:2px}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
 </style>
@@ -850,9 +852,14 @@ function redrawAll(){/* 点数を見せている画面は、開いたときに�
 // 0.5秒動かさずに押し続けると持ち上がる。その前に指が10px以上動いたら、普通のスクロールとして扱う。
 // 持ち上げている間だけスクロールを止め、離すと決まる。離したあとのタップは無視し、決まったら「元に戻す」を出す。
 const LONG_MS=500;let toastTimer=null;
-function toast(msg,undo){let el=$("toast");if(!el){el=document.createElement("div");el.id="toast";el.className="toast";el.setAttribute("role","status");document.body.appendChild(el)}
- el.innerHTML=`<span>${esc(msg)}</span>${undo?`<button id="toastUndo">元に戻す</button>`:""}`;el.hidden=false;
- if(undo)$("toastUndo").onclick=()=>{undo();el.hidden=true};clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el.hidden=true},undo?7000:3500)}
+let toastSeq=0;
+function toastGone(){const el=$("toast");if(!el||el.hidden)return;clearTimeout(toastTimer);const my=++toastSeq;el.classList.add("out");
+ const rm=matchMedia("(prefers-reduced-motion: reduce)").matches;setTimeout(()=>{if(my===toastSeq)el.hidden=true},rm?0:320)}
+function toast(msg,undo,ms){let el=$("toast");if(!el){el=document.createElement("div");el.id="toast";el.className="toast";el.setAttribute("role","status");el.setAttribute("aria-live","polite");document.body.appendChild(el)}
+ toastSeq++;clearTimeout(toastTimer);
+ el.innerHTML=`<span>${esc(msg)}</span>${undo?`<button id="toastUndo">元に戻す</button>`:""}`;el.classList.remove("out");el.hidden=false;
+ if(undo)$("toastUndo").onclick=()=>{undo();toast("元に戻しました。",null,2500)};
+ toastTimer=setTimeout(toastGone,ms||(undo?7000:3500))}
 function sortable(box,axis,onDrop){if(!box||box.dataset.sortable)return;box.dataset.sortable="1";
  let timer=null,st=null,drag=null;const items=()=>[...box.querySelectorAll(":scope > [data-key]")];
  const clear=()=>{clearTimeout(timer);timer=null;st=null};
