@@ -396,7 +396,7 @@ function isOpen(mk){const tz=mk==="JP"?"Asia/Tokyo":"America/New_York";
 /* ================= 銘柄のサマリー ================= */
 const API2="https://vwslfqkntmqdbjzoqiii.supabase.co/functions/v1/kabu-extra",PROF_TTL=3*86400e3;
 let prof=S.get("prof",{});if(!prof||typeof prof!=="object")prof={};
-async function getProf(sym){const c=prof[sym];if(c&&c.d&&Date.now()-c.at<PROF_TTL)return c.d;const d=await api({action:"profile",symbol:sym},API2);prof[sym]={at:Date.now(),d};
+async function getProf(sym){const c=prof[sym];if(c&&c.d&&Date.now()-c.at<PROF_TTL)return c.d;const d=await api({action:"profile",symbol:sym},API2);prof[sym]={at:d.ja_err?Date.now()-PROF_TTL+3600e3:Date.now(),d};/* 説明を取りに行けなかったときは1時間で取り直す */
  const ks=Object.keys(prof);if(ks.length>80)ks.sort((a,b)=>prof[a].at-prof[b].at).slice(0,ks.length-80).forEach(k=>delete prof[k]);S.set("prof",prof);return d}
 const SECTOR_L={"Consumer Cyclical":"一般消費財",Technology:"情報技術","Financial Services":"金融",Industrials:"資本財","Consumer Defensive":"生活必需品",Healthcare:"ヘルスケア",Energy:"エネルギー","Basic Materials":"素材",Utilities:"公益","Real Estate":"不動産","Communication Services":"通信"};
 const sent2=t=>{const m=String(t||"").replace(/\s+/g," ").trim(),a=m.match(/[^。]*。/g);if(!a)return m.slice(0,160);let o="";for(const x of a){if(o&&(o+x).length>150)break;o+=x}return o};
@@ -471,8 +471,10 @@ function wlToggle(sym){const on=!wl.includes(sym);if(on)wl.push(sym);else wl=wl.
 /* ================= テーマ・話題 ================= */
 /* テーマの銘柄はアプリに持たず、テーマ型ETFの組み入れ上位から毎回決める。話題は出来高・値動きなどの数字だけで決める */
 const THEME_L={semicon:"半導体",ai:"AI・データ",robot:"ロボット・自動化",defense:"防衛",space:"宇宙",cyber:"サイバー防衛",nuclear:"原子力",power:"電力網・データセンター",clean:"再生エネルギー",battery:"電池・EV",quantum:"量子コンピューター",game:"ゲーム・アニメ",leisure:"旅行・レジャー",bio:"バイオ・医療",fintech:"フィンテック",cloud:"クラウド・デジタル",bank:"銀行",gold:"金鉱・資源"};
+/* テーマごとに見るETF */
+const THEME_ETF={semicon:"2644.T,213A.T,282A.T,SMH,SOXX",ai:"223A.T,AIQ,BAI,IGV",robot:"2638.T,BOTZ,ROBO",defense:"466A.T,ITA,SHLD,PPA",space:"ARKX,UFO,ROKT",cyber:"CIBR,HACK,BUG",nuclear:"224A.T,URA,NLR",power:"GRID,DTCR,PAVE",clean:"2637.T,ICLN,TAN",battery:"LIT,DRIV,BATT",quantum:"QTUM",game:"2640.T,HERO,ESPO",leisure:"2645.T,JETS,PEJ",bio:"2639.T,XBI,IBB",fintech:"2836.T,FINX,ARKF",cloud:"2626.T,SKYY,CLOU",bank:"1615.T,KBE,KRE",gold:"GDX,COPX,PICK"};
 const BUZZ_L={vol:"売買の急増",up:"値上がり",down:"値下がり",to:"売買代金が多い",high:"52週高値の近く",trend:"Yahooで注目"};
-const BUZZ_D={vol:"出来高（売買された株数）が、過去3か月の1日平均の2倍以上。多く増えた順です。",up:"前の日より3%以上値上がり。上がった順です。",down:"前の日より3%以上値下がり。下がった順です。悪い知らせで話題のこともあります。",to:"その日に売買された金額が多い順。いつも注目される大きな会社が多くなります。",high:"過去1年の高値まで1%以内。出来高が増えている順です。",trend:"Yahoo Financeが「注目の銘柄」として出している銘柄（選び方は公表されていません）。"};
+const BUZZ_D={vol:"出来高（売買された株数）が、過去3か月の1日平均の2倍以上。多く増えた順です。大口の取引1回で増えていることもあります。",up:"前の日より3%以上値上がり。上がった順です。",down:"前の日より3%以上値下がり。下がった順です。悪い知らせで話題のこともあります。",to:"その日に売買された金額が多い順。いつも注目される大きな会社が多くなります。",high:"過去1年の高値まで1%以内。出来高が増えている順です。",trend:"Yahoo Financeが「注目の銘柄」として出している銘柄（選び方は公表されていません）。"};
 let tz=S.get("tz",null);if(!tz||typeof tz!=="object")tz={};tz={by:tz.by==="buzz"?"buzz":"theme",theme:THEME_L[tz.theme]?tz.theme:"semicon",mk:["ALL","JP","US"].includes(tz.mk)?tz.mk:"JP",list:BUZZ_L[tz.list]?tz.list:"vol",sort:["pct","vr","chg","total"].includes(tz.sort)?tz.sort:"pct",a:!!tz.a};
 const tzData={};let tzShow=10,tzBusy=false,tzJudge=false,tzFail=new Set();
 const tzSave=()=>S.set("tz",tz),TZ_TTL=10*60e3;
@@ -488,7 +490,7 @@ function bindTheme(){const re=()=>{tzSave();tzShow=10;tzFail.clear();renderFind(
  for(const b of document.querySelectorAll("[data-tt]"))b.onclick=()=>{tz.theme=b.dataset.tt;re()};for(const b of document.querySelectorAll("[data-tl]"))b.onclick=()=>{tz.list=b.dataset.tl;re()};$("tza").onchange=e=>{tz.a=e.target.checked;tzSave();tzShow=10;drawTheme()};drawTheme();loadTheme()}
 async function loadTheme(force){const k=tzKey(),c=tzData[k];if(!force&&c&&Date.now()-c.got<TZ_TTL){judgeTheme();return}
  status("tzst",tz.by==="theme"?"テーマの銘柄を集めています…":"市場全体の出来高と値動きを調べています…（10秒ほどかかることがあります）",false,true);
- try{const d=await api(tz.by==="theme"?{action:"theme",id:tz.theme}:{action:"buzz",market:tz.mk==="US"?"US":"JP"},API2);tzData[k]={...d,got:Date.now()}}catch(e){if(tzKey()===k&&$("tzst"))status("tzst",e.message,true);return}
+ try{const d=await api(tz.by==="theme"?{action:"theme",id:tz.theme,etfs:THEME_ETF[tz.theme]}:{action:"buzz",market:tz.mk==="US"?"US":"JP"},API2);tzData[k]={...d,got:Date.now()}}catch(e){if(tzKey()===k&&$("tzst"))status("tzst",e.message,true);return}
  if(view==="find"&&findState.kind==="theme"&&tzKey()===k){status("tzst","");drawTheme();judgeTheme()}}
 const tzR=sym=>{const c=db[sym];if(!c||!c.d)return null;try{return analyze(sym,c.d)}catch(e){return null}};
 function tzRows(){const D=tzData[tzKey()];if(!D)return null;let a;if(tz.by==="theme"){a=D.rows.filter(x=>tz.mk==="ALL"||mktOf(x.symbol)===tz.mk).map(x=>({...x,pct:Math.max(0,...x.by.map(b=>b.pct||0))}));const key={pct:x=>x.pct,vr:x=>x.vr??-1,chg:x=>x.chg??-1e9,total:x=>{const r=tzR(x.symbol);return r?r.total:-1}}[tz.sort];a.sort((p,q)=>key(q)-key(p)||q.pct-p.pct)}
