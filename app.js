@@ -409,6 +409,14 @@ $('#v-input').addEventListener('change', e => { if (e.target.type === 'file') { 
 let calSel = '';   // 選んでいる日（YYYY-MM-DD）。見ている月の外なら、今月は今日・ほかの月は選択なし
 const calNum = n => { const a = Math.abs(n), f = nf.format(Math.round(n)); return a < 100000 ? f : `<span class="cl-s">${nf.format(Math.round(n / 1000) / 10)}万</span><span class="cl-f">${f}</span>`; };
 const calDate = date => { const d = new Date(date + 'T00:00'); return `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`; };
+// マスの金額がどの画面の幅・文字の大きさでも切れないように、入りきるいちばん大きい文字にそろえる（9〜13）
+function fitCal() {
+  const g = $('#y-cal .cl-g'); if (!g || !g.clientWidth) return;
+  const xs = $$('.cl-in,.cl-out', g);
+  for (let f = 13; f >= 9; f -= .5) { g.style.setProperty('--cl', f + 'px'); if (!xs.some(x => x.scrollWidth > x.clientWidth)) break; }
+}
+window.addEventListener('resize', fitCal);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitCal);
 function calendarHtml() {
   const c = C.monthCalendar(st, month), s = C.monthStats(st, month, today()), now = today();
   if (C.ymOf(calSel) !== month) calSel = month === nowYm() ? now : '';
@@ -429,8 +437,7 @@ function calendarHtml() {
   const sp = s.used.special, left = month < nowYm() ? '残った額' : '残る額', extra = [s.bonus ? `ボーナス ${yen(s.bonus)}` : '', s.allowance ? `扶養手当 ${yen(s.allowance)}` : ''].filter(Boolean).join('・');
   const notes = [
     !s.takeHome && (c.out || c.saved) ? `手取り（給与）がまだ記録されていないので、「${left}」は出していません。` : '',
-    s.takeHome && sp ? `支出のうち特別費 ${yen(sp)} は、年間予算から出すお金なので「${left}」から引いていません（ホームと同じ計算です）。` : '',
-    s.takeHome && extra ? `収入のうち ${extra} は、手取りに入れないので「${left}」に足していません（ホームと同じ計算です）。` : '',
+    s.takeHome && (sp || extra) ? `「${left}」はホームと同じ計算です。${sp ? `年間予算から出す特別費 ${yen(sp)} は${extra ? '引かず、' : '引いていません。'}` : ''}${extra ? `${extra} は足していません。` : ''}` : '',
     c.days.some(x => x.date > now && x.recs.length) && month === nowYm() ? '今日より先の日の金額は、前もって入っている固定費などです。合計にも入っています。' : '',
   ].filter(Boolean);
   return `<div class="cl-sum"><div><span>収入</span><b class="amt in">${yen(c.inc)}</b></div><div><span>支出</span><b class="amt">${yen(c.out)}</b></div>
@@ -530,12 +537,13 @@ function renderYear() {
     <div class="panel"><h2 style="margin-bottom:8px">カテゴリ別・月別（円）</h2>
       <div class="scroll"><table><thead><tr><th>カテゴリ</th>${y.months.map((_, i) => `<th>${i + 1}月</th>`).join('')}<th>年計</th></tr></thead>
       <tbody><tr><td>手取り</td>${th.map(x => `<td>${x ? nf.format(x) : ''}</td>`).join('')}<td><b>${nf.format(y.takeHome)}</b></td></tr>${rows.join('')}</tbody></table></div></div>`;
+  requestAnimationFrame(fitCal);
   const sc = $('#v-year .scroll'); if (sc) requestAnimationFrame(() => { sc.scrollLeft = sc.scrollWidth; });
 }
 $('#v-year').addEventListener('click', e => {
   if (e.target.closest('[data-act=furusato]')) return openFurusato(null, { date: today() });
   const d = e.target.closest('[data-day]'); if (!d) return;
-  calSel = d.dataset.day; $('#y-cal').innerHTML = calendarHtml();
+  calSel = d.dataset.day; $('#y-cal').innerHTML = calendarHtml(); fitCal();
   $(`#y-cal [data-day="${calSel}"]`)?.focus({ preventScroll: true });
 });
 
