@@ -237,7 +237,10 @@ function savingPlan(st, today = todayStr(), goal) {
   if (!n) return { state, months, n: 0 };
   const h = v => Math.round(v / 100) * 100;
   // 1件ずつ、日々の買い物と決まって出るお金に分ける
-  const day = {}, fix = {}, cur = {};
+  const day = {}, fix = {}, cur = {}, alt = {};
+  // 隔月の固定費（水道など）は、たまたま請求のあった月だけを見ると2倍に見えるので、登録額の半分を1か月分とする
+  const bi = new Map(st.all('fixed').filter(f => f.active && f.freq && f.freq !== 'monthly' && f.amount > 0 && ['needs', 'wants'].includes(bucketOf(f.cat))).map(f => [f.id, f]));
+  for (const f of bi.values()) alt[f.cat] = (alt[f.cat] || 0) + f.amount / 2;
   for (const r of st.all('expense')) {
     const ym = ymOf(r.date), i = months.indexOf(ym);
     if (i < 0 && ym !== now) continue;
@@ -246,7 +249,7 @@ function savingPlan(st, today = todayStr(), goal) {
       const daily = PLAN_CAP[c] && r.source !== 'fixed';
       if (daily && ym === now) cur[c] = (cur[c] || 0) + v;
       if (i < 0) continue;
-      if (!daily) { fix[c] = (fix[c] || 0) + v; continue; }
+      if (!daily) { if (!(r.source === 'fixed' && bi.has(r.fixedId))) fix[c] = (fix[c] || 0) + v; continue; }
       const o = day[c] = day[c] || { by: Array(n).fill(0), cnt: 0, stores: {} };
       o.by[i] += v; if (v > 0) o.cnt++;
       if (r.store && v > 0) o.stores[r.store] = (o.stores[r.store] || 0) + v;
@@ -286,7 +289,7 @@ function savingPlan(st, today = todayStr(), goal) {
   for (const x of items) x.target = x.avg - x.cut;
   items.sort((a, b) => b.cut - a.cut || b.avg - a.avg);
   const cut = items.reduce((a, x) => a + x.cut, 0);
-  const fixed = Object.entries(fix).filter(([c, v]) => v > 0 && !PLAN_KEEP.includes(c)).map(([cat, v]) => ({ cat, avg: h(v / n) })).filter(x => x.avg > 0).sort((a, b) => b.avg - a.avg);
+  const fixed = [...new Set([...Object.keys(fix), ...Object.keys(alt)])].filter(c => !PLAN_KEEP.includes(c)).map(cat => ({ cat, avg: h((fix[cat] || 0) / n + (alt[cat] || 0)) })).filter(x => x.avg > 0).sort((a, b) => b.avg - a.avg);
   const dayOf = b => Object.entries(day).reduce((a, [c, o]) => a + (bucketOf(c) === b ? o.by.reduce((x, v) => x + v, 0) : 0), 0);
   const dayNeeds = dayOf('needs'), dayWants = dayOf('wants'), dayTotal = dayNeeds + dayWants;
   return { state, months, n, total: spend + special, spend, special, uncat, dayNeeds, dayWants, dayTotal, otherTotal: spend - uncat - dayTotal,
