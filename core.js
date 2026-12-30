@@ -206,6 +206,92 @@ function yearStats(st, year, today = todayStr()) {
     furusato, furusatoTotal: furusato.reduce((a, r) => a + (Number(r.amount) || 0), 0) };
 }
 
+/* ---------- 節約プラン ----------
+   2人の記録だけから計算する（世間の平均などは使わない）。数えるもの・数えないもの：
+   ・支出＝NEEDS＋WANTS＋未分類。先取り貯蓄・清算・収入は支出ではないので入らない（清算を足すと二重になる）
+   ・特別費は年間予算で見るお金なので、総計には出すが、毎月の節約の対象にはしない
+   ・日々の買い物（PLAN_CAP の項目）だけを減らす対象にし、固定費として計上した分は「決まって出るお金」に分ける
+   ・医療費は減らす対象にしない
+   もとにする月：今月より前の、買い物の記録がある月（最大6か月）。無ければ、今月が20日以降のときだけ今月を仮に使う */
+const PLAN_CAP = { 外食: .2, 交際費: .2, 趣味: .2, 教育娯楽: .2, 食費: .1, 日用品: .1 };   // 1項目で減らす上限（WANTS 2割、NEEDS 1割）
+const PLAN_MONTHS = 6, PLAN_GOALS = [5000, 10000, 20000, 30000], PLAN_MIN_DAY = 20;
+const PLAN_KEEP = ['医療費'];
+function planBase(st, today) {
+  const now = ymOf(today), days = {};
+  for (const r of st.all('expense')) {
+    if (r.source === 'fixed' || !(Number(r.total) > 0)) continue;
+    const ym = ymOf(r.date); if (ym > now) continue;
+    const d = +String(r.date).slice(8, 10); days[ym] = Math.min(days[ym] || 99, d);
+  }
+  const all = Object.keys(days).sort(), first = all[0];
+  let past = all.filter(ym => ym < now && ym >= addMonths(now, -12));
+  // 使い始めの月が途中からの記録なら、ほかに月があるときは外す（少なく見えてしまうため）
+  const partial = first && days[first] > 10 && past.includes(first);
+  if (partial && past.length > 1) past = past.filter(ym => ym !== first);
+  if (past.length) return { months: past.slice(-PLAN_MONTHS), state: partial && past.length === 1 && past[0] === first ? 'partial' : 'ok' };
+  if (days[now]) return { months: [now], state: +today.slice(8, 10) >= PLAN_MIN_DAY ? 'current' : 'wait' };
+  return { months: [], state: 'none' };
+}
+function savingPlan(st, today = todayStr(), goal) {
+  const s = st.settings(), { months, state } = planBase(st, today), n = months.length, now = ymOf(today);
+  if (!n) return { state, months, n: 0 };
+  const h = v => Math.round(v / 100) * 100;
+  // 1件ずつ、日々の買い物と決まって出るお金に分ける
+  const day = {}, fix = {}, cur = {};
+  for (const r of st.all('expense')) {
+    const ym = ymOf(r.date), i = months.indexOf(ym);
+    if (i < 0 && ym !== now) continue;
+    for (const [c, v] of alloc(r)) {
+      if (!v || !['needs', 'wants'].includes(bucketOf(c))) continue;
+      const daily = PLAN_CAP[c] && r.source !== 'fixed';
+      if (daily && ym === now) cur[c] = (cur[c] || 0) + v;
+      if (i < 0) continue;
+      if (!daily) { fix[c] = (fix[c] || 0) + v; continue; }
+      const o = day[c] = day[c] || { by: Array(n).fill(0), cnt: 0, stores: {} };
+      o.by[i] += v; if (v > 0) o.cnt++;
+      if (r.store && v > 0) o.stores[r.store] = (o.stores[r.store] || 0) + v;
+    }
+  }
+  const ms = months.map(ym => monthStats(st, ym, today)), sum = (a, f) => a.reduce((x, m) => x + f(m), 0);
+  const spend = sum(ms, m => m.spend), special = sum(ms, m => m.used.special), uncat = sum(ms, m => m.uncat);
+  // 5:2:3 とくらべる（手取りが記録されている月だけで）
+  const im = ms.filter(m => m.takeHome > 0);
+  let cmp = null;
+  if (im.length) {
+    const k = im.length, take = sum(im, m => m.takeHome) / k, sp = sum(im, m => m.spend) / k, wa = sum(im, m => m.used.wants) / k;
+    const limit = take * (s.ratios.needs + s.ratios.wants) / 100, wl = take * s.ratios.wants / 100;
+    cmp = { months: k, take, spend: sp, limit, over: sp - limit, wants: wa, wantsLimit: wl, wantsOver: wa - wl };
+  }
+  const up = v => Math.ceil(v / 1000) * 1000;
+  const why = cmp && cmp.over > 0 ? 'over' : cmp && cmp.wantsOver > 0 ? 'wants' : '';
+  const rec = why === 'over' ? up(cmp.over) : why === 'wants' ? up(cmp.wantsOver) : 0;
+  const g = goal === 'rec' && rec ? rec : PLAN_GOALS.includes(goal) ? goal : rec || PLAN_GOALS[0];
+  const items = Object.entries(day).map(([cat, o]) => {
+    const avg = h(o.by.reduce((a, v) => a + v, 0) / n), min = Math.min(...o.by);
+    const top = Object.entries(o.stores).sort((a, b) => b[1] - a[1])[0];
+    return { cat, bucket: bucketOf(cat), avg, cap: Math.max(0, Math.floor(avg * PLAN_CAP[cat] / 100) * 100), cut: 0,
+      min, minYm: months[o.by.indexOf(min)], zero: o.by.filter(v => v <= 0).length, cnt: o.cnt, per: o.cnt ? avg * n / o.cnt : 0,
+      store: top ? { name: top[0], avg: top[1] / n } : null, now: cur[cat] || 0 };
+  }).filter(x => x.avg > 0).sort((a, b) => b.avg - a.avg);
+  // 楽しみのお金（WANTS）から先に、金額の大きさに応じて割りふる。足りない分だけ NEEDS へ
+  let rest = g;
+  for (const b of ['wants', 'needs']) {
+    const xs = items.filter(x => x.bucket === b && x.cap > 0), cap = xs.reduce((a, x) => a + x.cap, 0), use = Math.min(rest, cap);
+    if (!(use > 0)) continue;
+    for (const x of xs) x.cut = Math.min(x.cap, Math.floor(use * x.cap / cap / 100) * 100);
+    let left = use - xs.reduce((a, x) => a + x.cut, 0);
+    for (const x of xs) { const add = Math.min(left, x.cap - x.cut); x.cut += add; left -= add; }
+    rest -= use;
+  }
+  for (const x of items) x.target = x.avg - x.cut;
+  const cut = items.reduce((a, x) => a + x.cut, 0);
+  const fixed = Object.entries(fix).filter(([c, v]) => v > 0 && !PLAN_KEEP.includes(c)).map(([cat, v]) => ({ cat, avg: h(v / n) })).filter(x => x.avg > 0).sort((a, b) => b.avg - a.avg);
+  const dayTotal = Object.values(day).reduce((a, o) => a + o.by.reduce((x, v) => x + v, 0), 0);
+  return { state, months, n, total: spend + special, spend, special, uncat, dayTotal, otherTotal: spend - uncat - dayTotal,
+    keep: PLAN_KEEP.reduce((a, c) => a + (fix[c] || 0), 0), cmp, why, rec, goal: g, goals: PLAN_GOALS, items, cut, short: g - cut, max: items.reduce((a, x) => a + x.cap, 0), fixed,
+    current: now, showNow: !months.includes(now) };
+}
+
 /* ---------- 同期（暗号化コード） ---------- */
 const subtle = () => (root.crypto || globalThis.crypto).subtle;
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -804,7 +890,7 @@ function dedupeImports(st) {
 }
 function saveRule(st, key, cat) { st.put({ id: 'rule-' + key, kind: 'rule', key, cat }); }
 
-const api = { dedupeImports, importId, decodeCsv, parseCsvText, parseStatement, planImport, applyImport, saveRule, guessCardCat, merchantKey, cleanStore, settledIds, settleCandidates, computeSettle, analyze, BUCKETS, CATS, UNCAT, SAVING_CAT, bucketOf, catsOf, INCOME_TYPES, PAYERS, todayStr, ymOf, daysIn, addMonths,
+const api = { savingPlan, dedupeImports, importId, decodeCsv, parseCsvText, parseStatement, planImport, applyImport, saveRule, guessCardCat, merchantKey, cleanStore, settledIds, settleCandidates, computeSettle, analyze, BUCKETS, CATS, UNCAT, SAVING_CAT, bucketOf, catsOf, INCOME_TYPES, PAYERS, todayStr, ymOf, daysIn, addMonths,
   createStore, postFixed, isDue, alloc, monthStats, yearStats, exportSync, changedSince, decodeSync, merge, resolveConflict, stamp, revsOf, bodyOf, META,
   newPairing, acceptPairing, cloudRoom, newJoinCode, joinKeys, sealJoin, openJoin, sealRec, openRec, CLOUD_SQL, newHousehold, makeInvite, acceptInvite, sealSync, openSync, pairTag, makeBackup, readBackup, randomId, recordsCsv, yearCsv, guessCat };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;

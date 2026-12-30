@@ -104,16 +104,16 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- 画面遷移 ---------- */
-const TABS = ['home', 'list', 'input', 'year', 'settings'];
+const TABS = ['home', 'list', 'input', 'year', 'settings', 'plan'];   // plan（節約プラン）は下のタブには出さず、ホームから開く
 function show(view) {
   $$('.view').forEach(v => v.hidden = v.id !== 'v-' + view);
-  $$('nav.tabs a').forEach(a => a.dataset.tab === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  $$('nav.tabs a').forEach(a => a.dataset.tab === (view === 'plan' ? 'home' : view) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   window.scrollTo(0, 0);
 }
 function route() {
   C.postFixed(st, nowYm());
   const h = location.hash.slice(1), v = TABS.includes(h) ? h : 'home';
-  ({ home: renderHome, list: renderList, input: renderInput, year: renderYear, settings: renderSettings })[v]();
+  ({ home: renderHome, list: renderList, input: renderInput, year: renderYear, settings: renderSettings, plan: renderPlan })[v]();
   show(v);
 }
 window.addEventListener('hashchange', route);
@@ -228,6 +228,7 @@ function renderHome() {
       <label class="qbtn cam" for="h-cam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>レシートを撮る</span><input type="file" id="h-cam" accept="image/*" capture="environment"></label>
       <a class="qbtn" href="#input"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/></svg><span>金額を入れる</span></a>
     </div>
+    ${planLink()}
     <div class="envs">${envelope('needs', s)}${envelope('wants', s)}${envelope('savings', s)}</div>
     <div class="panel env" style="--c:var(--special)">
       <div class="head"><span><b>特別費</b><span class="label">${month.slice(0, 4)}年・5:2:3の枠外</span></span><span class="label">年間予算 <span class="num">${sp.budget ? yen(sp.budget) : '未設定'}</span></span></div>
@@ -493,6 +494,86 @@ function renderYear() {
   const sc = $('#v-year .scroll'); if (sc) requestAnimationFrame(() => { sc.scrollLeft = sc.scrollWidth; });
 }
 $('#v-year').addEventListener('click', e => { if (e.target.closest('[data-act=furusato]')) openFurusato(null, { date: today() }); });
+
+/* ======================= 節約プラン ======================= */
+const ymShort = ym => (ym.slice(0, 4) === nowYm().slice(0, 4) ? '' : ym.slice(0, 4) + '年') + `${+ym.slice(5)}月`;
+// 数字以外の「どう見直すか」の一言。金額の見込みは、契約の中身を見ないと分からないので書かない
+const REVIEW = { 住居: '更新や借り換えのときに見直せます', 携帯: '使っているデータ量と料金プランが合っているか', ネット: '携帯とのセット割引や、使っていない有料の追加がないか',
+  保険: '保障が重なっていないか、今の暮らしに合っているか', 電気: '季節で変わります。契約の種類が合っているか', ガス: '季節で変わります。契約の種類が合っているか', 水道: '季節や使い方で変わります',
+  交通: '定期券や回数の割引が使えるか', 習い事: '続けたいものかどうか、2人で確かめる', お小遣い: '2人で決めた額です。変えるときは2人で相談を' };
+function planLink() {
+  const p = C.savingPlan(st, today(), local.planGoal);
+  const t = !p.n || p.state === 'wait' ? '1か月分の記録がたまると出せます'
+    : p.why === 'over' ? `目標（5:2:3）に収めるには、月 ${yen(p.rec)} の節約`
+    : p.why === 'wants' ? `WANTSを目標に収めるには、月 ${yen(p.rec)} の節約`
+    : p.cmp ? '支出は目標の範囲内です。さらに減らすなら' : 'どこを、いくら減らせそうか';
+  return `<a class="planlink" href="#plan"><span><b>節約プラン</b><small>${esc(t)}</small></span><i aria-hidden="true">›</i></a>`;
+}
+function planItem(x, p) {
+  const w = x.avg ? x.target / x.avg * 100 : 0, B = C.BUCKETS[x.bucket], hints = [];
+  const often = x.cnt / p.n;
+  if (x.cut && x.cnt) hints.push(`${often >= 1 ? `月に約${Math.round(often)}回` : `${p.n}か月で${x.cnt}回`}・1回 約${yen(Math.round(x.per / 100) * 100)} → 約${yen(Math.round(x.per * x.target / x.avg / 100) * 100)} にすると届きます`);
+  if (x.cut && p.n > 1) hints.push(x.zero ? `${x.zero}か月は、この項目の支出がありませんでした` : x.min <= x.target ? `${ymShort(x.minYm)}は ${yen(x.min)} でした（できたことのある額です）` : `いちばん少ない${ymShort(x.minYm)}でも ${yen(x.min)}。これまでより低い目安です`);
+  if (x.cut && x.store && x.store.avg >= x.avg * .3) hints.push(`多いお店：${x.store.name}（月 約${yen(Math.round(x.store.avg / 100) * 100)}）`);
+  const left = x.target - x.now;
+  return `<li class="pl-item" style="--c:${B.color}">
+    <div class="pl-head"><span><b>${esc(x.cat)}</b><span class="chip" style="--c:${B.color}">${B.name}</span></span><b class="amt pl-cut">${x.cut ? `月 −${yen(x.cut)}` : '今のまま'}</b></div>
+    <div class="pl-now num">いま 月 約${yen(x.avg)}${x.cut ? ` → <b>目安 ${yen(x.target)}</b>` : ''}</div>
+    ${x.cut ? `<div class="pl-bar" role="img" aria-label="${esc(x.cat)}：${yen(x.avg)}から${yen(x.target)}へ"><i style="width:${w.toFixed(1)}%"></i><i class="cut" style="width:${(100 - w).toFixed(1)}%"></i></div>` : ''}
+    ${hints.length ? `<ul class="pl-hint">${hints.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
+    ${x.cut && p.showNow ? `<p class="pl-this num">${+p.current.slice(5)}月はここまで ${yen(x.now)}（${left >= 0 ? `目安まで あと${yen(left)}` : `目安を ${yen(-left)} 超えています`}）</p>` : ''}</li>`;
+}
+function renderPlan() {
+  const p = C.savingPlan(st, today(), local.planGoal), set = st.settings();
+  const top = `<div class="top"><h1>節約プラン</h1><a class="btn ghost" href="#home">ホームに戻る</a></div>`;
+  if (!p.n || p.state === 'wait') {
+    $('#v-plan').innerHTML = `${top}<div class="panel"><h2>もう少し記録がたまると出せます</h2>
+      <p>${p.n ? `${monthLabel(p.current)}の途中までの記録しかないため、1か月の支出がまだ分かりません。今月の20日を過ぎると仮のプランを、来月からは1か月分をもとにしたプランを出します。` : '買い物を記録すると、支出の合計をもとに、どこをいくら減らせそうかをここに出します。'}</p>
+      <div class="actions"><a class="btn primary" href="#input">記録する</a></div></div>`;
+    return;
+  }
+  const span = p.n === 1 ? ymShort(p.months[0]) : `${p.months.map(ymShort).join('・')}`;
+  const parts = [['日々の買い物', p.dayTotal, 'var(--wants)'], ['決まって出るお金など', p.otherTotal, 'var(--needs)'], ['未分類', p.uncat, 'var(--uncat)'], ['特別費', p.special, 'var(--special)']].filter(x => x[1] > 0);
+  const base = parts.reduce((a, x) => a + x[1], 0);
+  const warn = p.state === 'current' ? `${ymShort(p.current)}${+today().slice(8)}日までの記録だけで出した、仮のプランです。来月になると、1か月分をもとに計算し直します。`
+    : p.state === 'partial' ? `${span}の途中から始まった記録だけで計算しています。月がたつほど、実際に近いプランになります。`
+    : p.n < 3 ? `まだ${p.n}か月分の記録です。月がたつほど、実際に近いプランになります。` : '';
+  const c = p.cmp, lim = set.ratios.needs + set.ratios.wants;
+  const judge = !c ? '手取りが記録されていないので、5:2:3の目標とはくらべていません。収入を記録すると、目標に合わせた金額も出ます。'
+    : p.why === 'over' ? `毎月の支出は 平均${yen(c.spend)}。目標（手取りの${lim}%）の ${yen(c.limit)} を、<b>月 ${yen(c.over)} 超えています</b>。`
+    : p.why === 'wants' ? `毎月の支出は目標（手取りの${lim}%）の範囲内です。ただしWANTSは、目標を<b>月 ${yen(c.wantsOver)} 超えています</b>。`
+    : `毎月の支出は 平均${yen(c.spend)}。目標（手取りの${lim}%）の ${yen(c.limit)} の<b>範囲内です</b>。`;
+  const opts = [...(p.rec ? [['rec', `目標に合わせる ${yen(p.rec)}`]] : []), ...p.goals.filter(g => g !== p.rec).map(g => [String(g), yen(g)])];
+  const sel = p.goal === p.rec ? 'rec' : String(p.goal);
+  const on = p.items.filter(x => x.cut), off = p.items.filter(x => !x.cut);
+  $('#v-plan').innerHTML = `${top}
+    ${warn ? `<p class="note warn" style="margin:0 0 12px">${esc(warn)}</p>` : ''}
+    <div class="panel"><span class="label">支出の総計（${esc(span)}${p.n > 1 ? `の${p.n}か月` : ''}）</span>
+      <div class="big num">${yen(p.total)}</div>
+      ${p.n > 1 ? `<p class="sub num" style="margin:4px 0 0">1か月あたり ${yen(p.total / p.n)}</p>` : ''}
+      <div class="ys-bar" role="img" aria-label="${parts.map(([n, v]) => `${n} ${yen(v)}`).join('、')}">${parts.map(([, v, col]) => `<i style="width:${(v / base * 100).toFixed(2)}%;background:${col}"></i>`).join('')}</div>
+      ${legend(parts.map(([n, v, col]) => ({ n, v, c: col })), base)}
+      <p class="pl-judge">${judge}</p></div>
+    <div class="panel"><h2>月にいくら減らしますか</h2>
+      <div style="margin-top:10px">${seg('goal', sel, opts)}</div>
+      ${p.cut ? `<div class="pl-res"><span class="label">このプランどおりなら</span><div><span class="num">月</span> <b class="amt">${yen(p.cut)}</b></div><div><span class="num">1年で</span> <b class="amt">${yen(p.cut * 12)}</b></div></div>` : ''}
+      ${p.short > 0 ? `<p class="note warn">日々の買い物だけで無理なく減らせるのは、月 ${yen(p.max)} までです。残りの ${yen(p.short)} は、下の「決まって出るお金」の見直しで考えてください。</p>` : ''}</div>
+    ${on.length ? `<div class="panel"><h2>どこを、いくら減らすか</h2><ul class="pl">${on.map(x => planItem(x, p)).join('')}</ul></div>` : ''}
+    ${off.length ? `<p class="sub" style="margin:0 4px 12px">今のままでよい項目：${off.map(x => `${esc(x.cat)}（月 約${yen(x.avg)}）`).join('、')}</p>` : ''}
+    ${p.fixed.length ? `<div class="panel"><h2>決まって出るお金</h2><p class="sub" style="margin:4px 0 6px">一度見直すと、下がった分が毎月続きます。いくら下がるかは契約しだいなので、上のプランには入れていません。</p>
+      <ul class="pl-fix">${p.fixed.map(x => `<li><span><b>${esc(x.cat)}</b><small>${esc(REVIEW[x.cat] || '毎月の契約なら、いまも使っているか')}</small></span><span class="amt"><b>月 約${yen(x.avg)}</b><small>1年で 約${yen(x.avg * 12)}</small></span></li>`).join('')}</ul></div>` : ''}
+    <div class="panel"><h2>計算のしかた</h2><ul class="pl-how">
+      <li>2人の記録だけをもとにした目安です。${p.n > 1 ? `${esc(span)}の平均から出しています。` : ''}</li>
+      <li>楽しみのお金（WANTS）から先に減らします。1つの項目で減らすのは、WANTSは2割、食費と日用品は1割までです。</li>
+      <li>先取り貯蓄と清算は、支出に数えていません。</li>
+      ${p.special ? '<li>特別費は年間予算で見るお金なので、毎月の節約には入れていません。</li>' : ''}
+      ${p.keep > 0 ? '<li>医療費は、減らす対象にしていません。</li>' : ''}
+      ${p.uncat > 0 ? `<li>未分類の ${yen(p.uncat)} は、分類するとプランに入ります。</li>` : ''}</ul></div>`;
+}
+$('#v-plan').addEventListener('segchange', () => {
+  const v = segVal($('#v-plan'), 'goal'), y = window.scrollY;
+  local.planGoal = v === 'rec' ? 'rec' : Number(v); saveLocal(); renderPlan(); window.scrollTo(0, y);
+});
 
 /* ======================= 設定 ======================= */
 const FREQ = { monthly: '毎月', odd: '隔月（奇数月）', even: '隔月（偶数月）' };
@@ -1107,7 +1188,7 @@ function rerender() {
   const h = location.hash.slice(1), v = TABS.includes(h) ? h : 'home';
   if (v === 'input') { const c = $('#sync-card'); if (c) c.outerHTML = syncCard(); return; }   // 入力の途中を消さない
   const y = window.scrollY;
-  ({ home: renderHome, list: renderList, year: renderYear, settings: renderSettings })[v]();
+  ({ home: renderHome, list: renderList, year: renderYear, settings: renderSettings, plan: renderPlan })[v]();
   window.scrollTo(0, y);
 }
 // この端末を、世帯の端末一覧（クラウドで共有）に載せる
