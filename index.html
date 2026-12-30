@@ -289,7 +289,7 @@ button.wcol{min-height:0;display:flex;flex-direction:column;align-items:center;g
 /* 収支カレンダー */
 .cal{padding:12px 0}
 .cl-sum{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;padding:0 12px 10px}
-.cl-sum div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px}.cl-sum span{font-size:13px;color:var(--sub);white-space:nowrap}.cl-sum b{font-size:16px;margin-left:auto}.cl-sum .in{color:var(--savings)}
+.cl-sum div{display:flex;justify-content:space-between;align-items:baseline;gap:6px}.cl-sum.stack div{flex-direction:column;gap:0}.cl-sum span{font-size:13px;color:var(--sub);white-space:nowrap}.cl-sum b{font-size:16px}.cl-sum .in{color:var(--savings)}
 .cl-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border:solid var(--line);border-width:1px 0}
 .cl-w{background:var(--panel);text-align:center;font-size:12px;line-height:1.8;color:var(--sub)}
 .cl-x{background:var(--soft)}
@@ -301,8 +301,8 @@ button.wcol{min-height:0;display:flex;flex-direction:column;align-items:center;g
 .cl-d[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}.cl-d:focus-visible{outline-offset:-3px}
 .cl-in,.cl-out{white-space:nowrap;padding:0 1px;border-radius:3px;letter-spacing:-.03em}
 .cl-in{background:color-mix(in srgb,var(--savings) 16%,var(--panel));color:var(--savings);font-weight:700;font-style:normal}
-.cl-f{display:none}
-@media(min-width:700px){.cal{padding:14px 16px}.cl-sum{grid-template-columns:repeat(4,auto);padding:0 0 12px}.cl-d{min-height:72px;padding:5px 5px 6px}.cl-f{display:inline}.cl-s{display:none}}
+.cl-f,.cl-s.m{display:none}.cl-f.m{display:inline}.tight .cl-s.m{display:inline}.tight .cl-f.m{display:none}
+@media(min-width:700px){.cal{padding:14px 16px}.cl-sum{grid-template-columns:repeat(4,auto);padding:0 0 12px}.cl-d{min-height:72px;padding:5px 5px 6px}.cl-g .cl-f{display:inline}.cl-g .cl-s{display:none}}
 .cl-lg{display:flex;flex-wrap:wrap;gap:2px 12px;margin:6px 12px 0;font-size:12px}.cl-lg i{margin:0 4px 0 0;padding:0 4px}
 .cl-tip{margin:10px 12px 0}
 .cl-day{margin:10px 12px 0;border-top:1px solid var(--line);padding-top:10px}

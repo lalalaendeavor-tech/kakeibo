@@ -407,13 +407,16 @@ $('#v-input').addEventListener('change', e => { if (e.target.type === 'file') { 
    マスの中は「緑の帯＝収入」「その下＝支出」の2段だけ。細かい額と記録は、日付を押すと下に出す。
    スマホのマスは7等分で狭いので、10万円以上は「12.5万」と短く書く（広い画面では全部の桁）。 */
 let calSel = '';   // 選んでいる日（YYYY-MM-DD）。見ている月の外なら、今月は今日・ほかの月は選択なし
-const calNum = n => { const a = Math.abs(n), f = nf.format(Math.round(n)); return a < 100000 ? f : `<span class="cl-s">${nf.format(Math.round(n / 1000) / 10)}万</span><span class="cl-f">${f}</span>`; };
+const calNum = n => { const a = Math.abs(n), f = nf.format(Math.round(n)); return a < 10000 ? f : `<span class="cl-s${a < 100000 ? ' m' : ''}">${nf.format(Math.round(n / 1000) / 10)}万</span><span class="cl-f${a < 100000 ? ' m' : ''}">${f}</span>`; };
 const calDate = date => { const d = new Date(date + 'T00:00'); return `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`; };
-// マスの金額がどの画面の幅・文字の大きさでも切れないように、入りきるいちばん大きい文字にそろえる（9〜13）
+// マスの金額がどの画面の幅・文字の大きさでも切れないように、入りきるいちばん大きい文字にそろえる（9.5〜13）。
+// それでも入らないほど狭いときは、1万円以上も「1.8万」と短くする（tight）。上の合計も、横に入らなければ2段にする
 function fitCal() {
   const g = $('#y-cal .cl-g'); if (!g || !g.clientWidth) return;
-  const xs = $$('.cl-in,.cl-out', g);
-  for (let f = 13; f >= 9; f -= .5) { g.style.setProperty('--cl', f + 'px'); if (!xs.some(x => x.scrollWidth > x.clientWidth)) break; }
+  const over = xs => xs.some(x => x.scrollWidth > x.clientWidth), xs = $$('.cl-in,.cl-out', g), sum = $('#y-cal .cl-sum');
+  const fit = tight => { g.classList.toggle('tight', tight); for (let f = 13; f >= 9.5; f -= .5) { g.style.setProperty('--cl', f + 'px'); if (!over(xs)) return true; } return false; };
+  fit(false) || fit(true);
+  sum.classList.remove('stack'); sum.classList.toggle('stack', over($$('div', sum)));
 }
 window.addEventListener('resize', fitCal);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitCal);
@@ -443,7 +446,7 @@ function calendarHtml() {
   return `<div class="cl-sum"><div><span>収入</span><b class="amt in">${yen(c.inc)}</b></div><div><span>支出</span><b class="amt">${yen(c.out)}</b></div>
       <div><span>貯蓄</span><b class="amt">${yen(c.saved)}</b></div><div><span>${left}</span><b class="amt${s.takeHome && s.remaining < 0 ? ' neg' : ''}">${s.takeHome ? yen(s.remaining) : '—'}</b></div></div>
     <div class="cl-g" role="group" aria-label="${monthLabel(month)}の収支カレンダー">${[...'日月火水木金土'].map((w, i) => `<span class="cl-w${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}" aria-hidden="true">${w}</span>`).join('')}${blank(c.lead)}${c.days.map(cell).join('')}${blank(tail)}</div>
-    <p class="sub cl-lg"><span><i class="cl-in">収入</i></span><span>帯のない数字は支出</span><span><i class="cl-sv">貯</i>先取り貯蓄をした日</span></p>
+    <p class="sub cl-lg"><span><i class="cl-in">緑の帯</i>収入</span><span>帯なし　支出</span><span><i class="cl-sv">貯</i>先取り貯蓄をした日</span></p>
     ${day}${notes.length ? `<ul class="cl-n">${notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}`;
 }
 /* ---------- 年間の図 ---------- */
