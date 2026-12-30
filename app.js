@@ -434,7 +434,7 @@ function calendarHtml() {
   // 選んだ日の記録
   const sel = c.days.find(x => x.date === calSel);
   const day = !sel ? (any ? '<p class="sub cl-tip">日付を押すと、その日の記録がここに出ます</p>' : '<p class="sub cl-tip">この月の記録はまだありません</p>')
-    : `<div class="cl-day"><div class="cl-dh"><h3>${calDate(sel.date)}</h3>${sel.recs.length ? `<span class="num">${[['収入', sel.inc], ['支出', sel.out], ['貯蓄', sel.saved]].filter(v => v[1]).map(([n, v]) => `${n} <b class="amt">${yen(v)}</b>`).join('　')}</span>` : ''}</div>
+    : `<div class="cl-day"><div class="cl-dh"><h3>${calDate(sel.date)}</h3>${sel.recs.length ? `<span class="cl-dt num">${[['収入', sel.inc], ['支出', sel.out], ['貯蓄', sel.saved]].filter(v => v[1]).map(([n, v]) => `<span>${n} <b>${yen(v)}</b></span>`).join('')}</span>` : ''}</div>
       ${sel.recs.length ? `<div class="listwrap">${sortTx(sel.recs).map(txRow).join('')}</div>` : '<p class="sub" style="margin:4px 0 0">この日の記録はありません</p>'}</div>`;
   // 合計は、マスの金額をそのまま足したもの。「残る額」だけはホームと同じ計算（手取り − 先取り貯蓄 − 生活の支出）なので、ずれる理由を書く
   const sp = s.used.special, left = month < nowYm() ? '残った額' : '残る額', extra = [s.bonus ? `ボーナス ${yen(s.bonus)}` : '', s.allowance ? `扶養手当 ${yen(s.allowance)}` : ''].filter(Boolean).join('・');
@@ -548,6 +548,8 @@ $('#v-year').addEventListener('click', e => {
   const d = e.target.closest('[data-day]'); if (!d) return;
   calSel = d.dataset.day; $('#y-cal').innerHTML = calendarHtml(); fitCal();
   $(`#y-cal [data-day="${calSel}"]`)?.focus({ preventScroll: true });
+  // 記録が下のタブに隠れるときだけ、はじめの1〜2件が見える所まで送る
+  const tx = $$('#y-cal .cl-day .tx'); (tx[1] || tx[0] || $('#y-cal .cl-day'))?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 });
 
 /* ======================= 節約プラン ======================= */
