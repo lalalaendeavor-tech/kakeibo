@@ -88,7 +88,7 @@ document.addEventListener('click', e => {
   $$('button', b.parentElement).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   b.parentElement.dispatchEvent(new Event('segchange', { bubbles: true }));
 });
-const payerOpts = () => [['a', pname('a')], ['b', pname('b')], ['common', '共通の口座']];
+const payerOpts = () => [['common', '共通の口座'], ['a', pname('a')], ['b', pname('b')]];   // 並び順はここだけで決める（保存するのは順番ではなく a / b / common）
 function catOptions(sel, { saving = false, uncat = true } = {}) {
   let h = uncat ? `<option value="${C.UNCAT}"${sel === C.UNCAT || !sel ? ' selected' : ''}>${C.UNCAT}（あとで選ぶ）</option>` : '';
   for (const b of ['needs', 'wants', 'special']) h += `<optgroup label="${C.BUCKETS[b].name}（${C.BUCKETS[b].jp}）">${C.catsOf(b).map(c => `<option${c === sel ? ' selected' : ''}>${c}</option>`).join('')}</optgroup>`;
@@ -286,7 +286,9 @@ function txRow(r) {
 document.addEventListener('click', e => {
   const r = e.target.closest('.tx[data-id]'); if (!r) return;
   const rec = st.get(r.dataset.id); if (!rec) return;
+  const from = r.closest('#v-list') ? { y: window.scrollY } : null;
   ({ expense: openExpense, income: openIncome, saving: openSaving, furusato: openFurusato, fixed: openFixed })[rec.kind]?.(rec);
+  editFrom = from;
 });
 function renderList() {
   settledCache = C.settledIds(st);
@@ -1652,13 +1654,24 @@ showLock();
 
 /* ======================= 編集画面（共通） ======================= */
 let ed = null;
-const backTo = () => { const h = location.hash.slice(1); route(); if (!TABS.includes(h)) show('home'); };
+let editFrom = null;   // 一覧から開いた編集なら { y: 開いたときのスクロール位置 }。ほかから開いたら null
+const backTo = () => {
+  const h = location.hash.slice(1), from = editFrom; editFrom = null; route(); if (!TABS.includes(h)) show('home');
+  if (from && h === 'list') window.scrollTo(0, from.y);
+};
+// 保存したあとの行き先。一覧から開いた記録は、見ていた月・絞り込み・位置のまま一覧に戻す（続けて次の記録を選べる）
+function afterSave(date, msg, tab) {
+  const ym = C.ymOf(date);
+  if (editFrom) { toast(msg + (ym === month ? '' : `（${monthLabel(ym)}の一覧に移りました）`)); return backTo(); }
+  if (tab === 'home') month = ym;
+  toast(msg); go(tab);
+}
 function lockedNote(date) { return st.isClosed(C.ymOf(date)) ? `<div class="lock">🔒 ${monthLabel(C.ymOf(date))}は締め済みのため、変更できません。変更するにはホームで締めを解除してください。</div>` : ''; }
 let editDirty = false;
 const editUnsaved = () => !$('#v-edit').hidden && !(ed && ed.locked) && (editDirty || !!(ed && ed.kind === 'expense' && ed.imageBlob && $('#e-edit')));
 async function okToLeave() { return !editUnsaved() || await confirmBox('入力した内容はまだ保存していません。保存せずに閉じますか？', '保存せずに閉じる', false, true); }
 function editShell(title, body) {
-  editDirty = false;
+  editDirty = false; editFrom = null;
   $('#v-edit').onclick = null;
   $('#v-edit').innerHTML = `<div class="top"><h1>${esc(title)}</h1><button class="ghost" data-act="close">閉じる</button></div>${body}`;
   show('edit');
@@ -1899,7 +1912,7 @@ function openIncome(rec, init = {}) {
     const sp = parseYen($('#i-sp').value);
     const out = { id: ed.id || uid(), kind: 'income', date, amount, person: segVal($('#v-edit'), 'person'), itype: $('#i-type').value, memo: $('#i-memo').value.trim() };
     if (out.itype === 'bonus' && sp !== null && !Number.isNaN(sp)) out.toSpecial = Math.min(sp, amount);
-    st.put(out); month = C.ymOf(date); toast('保存しました'); go('home');
+    st.put(out); afterSave(date, '保存しました', 'home');
   };
   $('[data-act=del]', $('#v-edit'))?.addEventListener('click', () => delRec(ed.id, '収入'));
 }
@@ -1924,7 +1937,7 @@ function openSaving(rec, init = {}) {
     if (!(amount > 0)) return err.textContent = '金額を1以上の数字で入れてください';
     if (blockClosed(date, err)) return;
     st.put({ ...(rec || {}), id: ed.id || uid(), kind: 'saving', date, amount, account: $('#v-acc').value.trim(), payer: segVal($('#v-edit'), 'payer'), memo: $('#v-memo').value.trim() });
-    month = C.ymOf(date); toast('保存しました'); go('home');
+    afterSave(date, '保存しました', 'home');
   };
   $('[data-act=del]', $('#v-edit'))?.addEventListener('click', () => delRec(ed.id, '貯蓄の記録'));
 }
@@ -1949,7 +1962,7 @@ function openFurusato(rec, init = {}) {
     if (!$('#z-city').value.trim()) return err.textContent = '自治体名を入れてください';
     if (blockClosed(date, err)) return;
     st.put({ id: ed.id || uid(), kind: 'furusato', date, amount, city: $('#z-city').value.trim(), onestop: $('#z-one').checked, memo: $('#z-memo').value.trim() });
-    toast('保存しました'); go('year');
+    afterSave(date, '保存しました', 'year');
   };
   $('[data-act=del]', $('#v-edit'))?.addEventListener('click', () => delRec(ed.id, 'ふるさと納税の記録'));
 }
@@ -2138,10 +2151,8 @@ function bindExpense() {
     st.put(rec);
     if (ed.imageBlob) { const ok = await IDB.put(rec.id, ed.imageBlob); if (ok === null && !ed.hadImage) { rec.hasImage = false; st.put(rec); } }
     local.payer = rec.payer; saveLocal();
-    month = C.ymOf(date);
     const unc = lines.filter(l => l.cat === C.UNCAT && typeof l.amount === 'number').length + (!hasAmt && cat === C.UNCAT ? 1 : 0);
-    toast(unc ? `保存しました（未分類が${unc}件あります）` : (old ? '更新しました' : '支出を記録しました'));
-    go('home');
+    afterSave(date, unc ? `保存しました（未分類が${unc}件あります）` : (old ? '更新しました' : '支出を記録しました'), 'home');
   };
 }
 
