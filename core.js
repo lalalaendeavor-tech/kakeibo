@@ -284,10 +284,12 @@ function savingPlan(st, today = todayStr(), goal) {
     rest -= use;
   }
   for (const x of items) x.target = x.avg - x.cut;
+  items.sort((a, b) => b.cut - a.cut || b.avg - a.avg);
   const cut = items.reduce((a, x) => a + x.cut, 0);
   const fixed = Object.entries(fix).filter(([c, v]) => v > 0 && !PLAN_KEEP.includes(c)).map(([cat, v]) => ({ cat, avg: h(v / n) })).filter(x => x.avg > 0).sort((a, b) => b.avg - a.avg);
-  const dayTotal = Object.values(day).reduce((a, o) => a + o.by.reduce((x, v) => x + v, 0), 0);
-  return { state, months, n, total: spend + special, spend, special, uncat, dayTotal, otherTotal: spend - uncat - dayTotal,
+  const dayOf = b => Object.entries(day).reduce((a, [c, o]) => a + (bucketOf(c) === b ? o.by.reduce((x, v) => x + v, 0) : 0), 0);
+  const dayNeeds = dayOf('needs'), dayWants = dayOf('wants'), dayTotal = dayNeeds + dayWants;
+  return { state, months, n, total: spend + special, spend, special, uncat, dayNeeds, dayWants, dayTotal, otherTotal: spend - uncat - dayTotal,
     keep: PLAN_KEEP.reduce((a, c) => a + (fix[c] || 0), 0), cmp, why, rec, goal: g, goals: PLAN_GOALS, items, cut, short: g - cut, max: items.reduce((a, x) => a + x.cap, 0), fixed,
     current: now, showNow: !months.includes(now) };
 }
