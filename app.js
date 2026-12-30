@@ -409,12 +409,12 @@ $('#v-input').addEventListener('change', e => { if (e.target.type === 'file') { 
 let calSel = '';   // 選んでいる日（YYYY-MM-DD）。見ている月の外なら、今月は今日・ほかの月は選択なし
 const calNum = n => { const a = Math.abs(n), f = nf.format(Math.round(n)); return a < 10000 ? f : `<span class="cl-s${a < 100000 ? ' m' : ''}">${nf.format(Math.round(n / 1000) / 10)}万</span><span class="cl-f${a < 100000 ? ' m' : ''}">${f}</span>`; };
 const calDate = date => { const d = new Date(date + 'T00:00'); return `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`; };
-// マスの金額がどの画面の幅・文字の大きさでも切れないように、入りきるいちばん大きい文字にそろえる（9.5〜13）。
+// マスの金額がどの画面の幅・文字の大きさでも切れないように、入りきるいちばん大きい文字にそろえる（ふつうは9.5〜13）。
 // それでも入らないほど狭いときは、1万円以上も「1.8万」と短くする（tight）。上の合計も、横に入らなければ2段にする
 function fitCal() {
   const g = $('#y-cal .cl-g'); if (!g || !g.clientWidth) return;
   const over = xs => xs.some(x => x.scrollWidth > x.clientWidth), xs = $$('.cl-in,.cl-out', g), sum = $('#y-cal .cl-sum');
-  const fit = tight => { g.classList.toggle('tight', tight); for (let f = 13; f >= 9.5; f -= .5) { g.style.setProperty('--cl', f + 'px'); if (!over(xs)) return true; } return false; };
+  const fit = tight => { g.classList.toggle('tight', tight); for (let f = 13; f >= (tight ? 8.5 : 9.5); f -= .5) { g.style.setProperty('--cl', f + 'px'); if (!over(xs)) return true; } return false; };
   fit(false) || fit(true);
   sum.classList.remove('stack'); sum.classList.toggle('stack', over($$('div', sum)));
 }
