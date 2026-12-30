@@ -559,7 +559,7 @@ function renderPlan() {
     <div class="panel"><h2>月にいくら減らしますか</h2>
       <div style="margin-top:10px">${seg('goal', sel, opts)}</div>
       ${p.cut ? `<div class="pl-res"><span class="label">このプランどおりなら</span><div><span class="num">月</span> <b class="amt">${yen(p.cut)}</b></div><div><span class="num">1年で</span> <b class="amt">${yen(p.cut * 12)}</b></div></div>` : ''}
-      ${p.short > 0 ? `<p class="note warn">日々の買い物から減らすのは、月 ${yen(p.max)} までにしています。残りの ${yen(p.short)} は、下の「決まって出るお金」の見直しで考えてください。</p>` : ''}</div>
+      ${p.short > 0 ? `<p class="note warn">日々の買い物から減らすのは、月 ${yen(p.max)} までにしています。残りの ${yen(p.short)} は、${p.fixed.length ? '下の「決まって出るお金」' : '家賃や保険など、決まって出るお金'}の見直しで考えてください。</p>` : ''}</div>
     ${on.length ? `<div class="panel"><h2>どこを、いくら減らすか</h2><ul class="pl">${on.map(x => planItem(x, p)).join('')}</ul></div>` : ''}
     ${off.length ? `<p class="sub" style="margin:0 4px 12px">今のままでよい項目：${off.map(x => `${esc(x.cat)}（月 約${yen(x.avg)}）`).join('、')}</p>` : ''}
     ${p.fixed.length ? `<div class="panel"><h2>決まって出るお金</h2><p class="sub" style="margin:4px 0 6px">一度見直すと、下がった分が毎月続きます。いくら下がるかは契約しだいなので、上のプランには入れていません。</p>
