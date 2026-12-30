@@ -506,7 +506,7 @@ function planLink() {
   const t = !p.n || p.state === 'wait' ? '1か月分の記録がたまると出せます'
     : p.why === 'over' ? `目標（5:2:3）に収めるには、月 ${yen(p.rec)} の節約`
     : p.why === 'wants' ? `WANTSを目標に収めるには、月 ${yen(p.rec)} の節約`
-    : p.cmp ? '支出は目標の範囲内です。さらに減らすなら' : 'どこを、いくら減らせそうか';
+    : p.cmp ? '支出は目標の範囲内です。減らせる所を見る' : 'どこを、いくら減らせそうか';
   return `<a class="planlink" href="#plan"><span><b>節約プラン</b><small>${esc(t)}</small></span><i aria-hidden="true">›</i></a>`;
 }
 function planItem(x, p) {
@@ -514,7 +514,7 @@ function planItem(x, p) {
   const often = x.cnt / p.n;
   if (x.cut && x.cnt) hints.push(`${often >= 1 ? `月に約${Math.round(often)}回` : `${p.n}か月で${x.cnt}回`}・1回 約${yen(Math.round(x.per / 100) * 100)} → 約${yen(Math.round(x.per * x.target / x.avg / 100) * 100)} にすると届きます`);
   if (x.cut && p.n > 1) hints.push(x.zero ? `${x.zero}か月は、この項目の支出がありませんでした` : x.min <= x.target ? `${ymShort(x.minYm)}は ${yen(x.min)} でした（できたことのある額です）` : `いちばん少ない${ymShort(x.minYm)}でも ${yen(x.min)}。これまでより低い目安です`);
-  if (x.cut && x.store && x.store.avg >= x.avg * .3) hints.push(`多いお店：${x.store.name}（月 約${yen(Math.round(x.store.avg / 100) * 100)}）`);
+  if (x.cut && x.store && x.store.avg >= x.avg * .3) hints.push(often >= 1 ? `多いお店：${x.store.name}（月 約${yen(Math.round(x.store.avg / 100) * 100)}）` : `おもな支出：${x.store.name}`);
   const left = x.target - x.now;
   return `<li class="pl-item" style="--c:${B.color}">
     <div class="pl-head"><span><b>${esc(x.cat)}</b><span class="chip" style="--c:${B.color}">${B.name}</span></span><b class="amt pl-cut">${x.cut ? `月 −${yen(x.cut)}` : '今のまま'}</b></div>
@@ -532,17 +532,19 @@ function renderPlan() {
       <div class="actions"><a class="btn primary" href="#input">記録する</a></div></div>`;
     return;
   }
-  const span = p.n === 1 ? ymShort(p.months[0]) : `${p.months.map(ymShort).join('・')}`;
-  const parts = [['日々の買い物', p.dayTotal, 'var(--wants)'], ['決まって出るお金など', p.otherTotal, 'var(--needs)'], ['未分類', p.uncat, 'var(--uncat)'], ['特別費', p.special, 'var(--special)']].filter(x => x[1] > 0);
+  const run = p.months.every((ym, i) => !i || ym === C.addMonths(p.months[i - 1], 1));   // 続いた月なら「6月〜11月」
+  const span = p.n > 2 && run ? `${ymShort(p.months[0])}〜${ymShort(p.months[p.n - 1])}` : p.months.map(ymShort).join('・');
+  const parts = [['食費・日用品', p.dayNeeds, 'var(--needs)'], ['外食・趣味など', p.dayWants, 'var(--wants)'], ['決まって出るお金など', p.otherTotal, 'color-mix(in srgb, var(--needs) 72%, var(--panel))'], ['未分類', p.uncat, 'var(--uncat)'], ['特別費', p.special, 'var(--special)']].filter(x => x[1] > 0);
   const base = parts.reduce((a, x) => a + x[1], 0);
   const warn = p.state === 'current' ? `${ymShort(p.current)}${+today().slice(8)}日までの記録だけで出した、仮のプランです。来月になると、1か月分をもとに計算し直します。`
     : p.state === 'partial' ? `${span}の途中から始まった記録だけで計算しています。月がたつほど、実際に近いプランになります。`
     : p.n < 3 ? `まだ${p.n}か月分の記録です。月がたつほど、実際に近いプランになります。` : '';
   const c = p.cmp, lim = set.ratios.needs + set.ratios.wants;
+  const avgOut = `${p.special ? '特別費を除いた' : ''}${p.n === 1 ? `${ymShort(p.months[0])}の支出は` : c && c.months < p.n ? '手取りを記録した月の支出は 平均' : '毎月の支出は 平均'} ${c ? yen(c.spend) : ''}`;
   const judge = !c ? '手取りが記録されていないので、5:2:3の目標とはくらべていません。収入を記録すると、目標に合わせた金額も出ます。'
-    : p.why === 'over' ? `毎月の支出は 平均${yen(c.spend)}。目標（手取りの${lim}%）の ${yen(c.limit)} を、<b>月 ${yen(c.over)} 超えています</b>。`
-    : p.why === 'wants' ? `毎月の支出は目標（手取りの${lim}%）の範囲内です。ただしWANTSは、目標を<b>月 ${yen(c.wantsOver)} 超えています</b>。`
-    : `毎月の支出は 平均${yen(c.spend)}。目標（手取りの${lim}%）の ${yen(c.limit)} の<b>範囲内です</b>。`;
+    : p.why === 'over' ? `${avgOut}。目標（手取りの${lim}%）の ${yen(c.limit)} を、<b>月 ${yen(c.over)} 超えています</b>。`
+    : p.why === 'wants' ? `支出の合計は目標（手取りの${lim}%）の範囲内です。ただしWANTSは、目標を<b>月 ${yen(c.wantsOver)} 超えています</b>。`
+    : `${avgOut}。目標（手取りの${lim}%）の ${yen(c.limit)} の<b>範囲内です</b>。`;
   const opts = [...(p.rec ? [['rec', `目標に合わせる ${yen(p.rec)}`]] : []), ...p.goals.filter(g => g !== p.rec).map(g => [String(g), yen(g)])];
   const sel = p.goal === p.rec ? 'rec' : String(p.goal);
   const on = p.items.filter(x => x.cut), off = p.items.filter(x => !x.cut);
@@ -557,7 +559,7 @@ function renderPlan() {
     <div class="panel"><h2>月にいくら減らしますか</h2>
       <div style="margin-top:10px">${seg('goal', sel, opts)}</div>
       ${p.cut ? `<div class="pl-res"><span class="label">このプランどおりなら</span><div><span class="num">月</span> <b class="amt">${yen(p.cut)}</b></div><div><span class="num">1年で</span> <b class="amt">${yen(p.cut * 12)}</b></div></div>` : ''}
-      ${p.short > 0 ? `<p class="note warn">日々の買い物だけで無理なく減らせるのは、月 ${yen(p.max)} までです。残りの ${yen(p.short)} は、下の「決まって出るお金」の見直しで考えてください。</p>` : ''}</div>
+      ${p.short > 0 ? `<p class="note warn">日々の買い物から減らすのは、月 ${yen(p.max)} までにしています。残りの ${yen(p.short)} は、下の「決まって出るお金」の見直しで考えてください。</p>` : ''}</div>
     ${on.length ? `<div class="panel"><h2>どこを、いくら減らすか</h2><ul class="pl">${on.map(x => planItem(x, p)).join('')}</ul></div>` : ''}
     ${off.length ? `<p class="sub" style="margin:0 4px 12px">今のままでよい項目：${off.map(x => `${esc(x.cat)}（月 約${yen(x.avg)}）`).join('、')}</p>` : ''}
     ${p.fixed.length ? `<div class="panel"><h2>決まって出るお金</h2><p class="sub" style="margin:4px 0 6px">一度見直すと、下がった分が毎月続きます。いくら下がるかは契約しだいなので、上のプランには入れていません。</p>
