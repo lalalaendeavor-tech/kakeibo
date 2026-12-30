@@ -259,7 +259,9 @@ $('#v-home').addEventListener('click', async e => {
 });
 
 /* ======================= 一覧 ======================= */
-function sortTx(arr) { return arr.slice().sort((a, b) => String(b.date).localeCompare(a.date) || (b.updatedAt || 0) - (a.updatedAt || 0)); }
+// 新しい日付から。同じ日の中は記録した順（直した記録が上へ動くと、続けて選ぶときに見失うので、更新した順にはしない）
+const madeAt = r => r.createdAt || r.updatedAt || 0;
+function sortTx(arr) { return arr.slice().sort((a, b) => String(b.date).localeCompare(a.date) || madeAt(b) - madeAt(a)); }
 let settledCache = new Map();
 function txRow(r) {
   const locked = st.isClosed(C.ymOf(r.date));
