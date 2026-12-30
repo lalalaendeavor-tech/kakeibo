@@ -540,7 +540,7 @@ function renderPlan() {
     : p.state === 'partial' ? `${span}の途中から始まった記録だけで計算しています。月がたつほど、実際に近いプランになります。`
     : p.n < 3 ? `まだ${p.n}か月分の記録です。月がたつほど、実際に近いプランになります。` : '';
   const c = p.cmp, lim = set.ratios.needs + set.ratios.wants;
-  const avgOut = `${p.special ? '特別費を除いた' : ''}${c && c.months > 1 ? `毎月の支出は 平均 ${yen(c.spend)}` : `${ymShort(p.months[p.n - 1])}の支出は ${c ? yen(c.spend) : ''}`}`;
+  const avgOut = `${p.special ? '特別費を除いた' : ''}${p.n === 1 ? `${ymShort(p.months[0])}の支出は` : c && c.months < p.n ? '手取りを記録した月の支出は 平均' : '毎月の支出は 平均'} ${c ? yen(c.spend) : ''}`;
   const judge = !c ? '手取りが記録されていないので、5:2:3の目標とはくらべていません。収入を記録すると、目標に合わせた金額も出ます。'
     : p.why === 'over' ? `${avgOut}。目標（手取りの${lim}%）の ${yen(c.limit)} を、<b>月 ${yen(c.over)} 超えています</b>。`
     : p.why === 'wants' ? `支出の合計は目標（手取りの${lim}%）の範囲内です。ただしWANTSは、目標を<b>月 ${yen(c.wantsOver)} 超えています</b>。`
