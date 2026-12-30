@@ -143,7 +143,7 @@ input:disabled,select:disabled,textarea:disabled{background:var(--soft);color:va
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--sub);font-size:14px}
 pre{white-space:pre-wrap;font-size:13px;background:var(--soft);padding:10px;border-radius:8px;max-height:240px;overflow:auto;margin:0}
 .lock{background:var(--soft);border-left:4px solid var(--needs);padding:10px 12px;border-radius:8px;font-size:14px;margin-bottom:12px}
-/* 年間 */
+/* 月間・年間 */
 .mini{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;align-items:end;height:110px;position:relative;margin-top:22px;border-bottom:1px solid var(--line)}
 .mini .b{background:var(--c);border-radius:3px 3px 0 0;min-height:1px;position:relative}
 .mini .b.over{background:repeating-linear-gradient(45deg,var(--c) 0 5px,var(--panel) 5px 8px);outline:2px solid var(--c);outline-offset:-2px}
@@ -161,9 +161,9 @@ tr.sub td{font-weight:700;background:var(--soft)}
 .export{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
 .export button{min-height:52px;font-weight:700}
 /* タブ */
-nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:2px solid var(--rule);display:grid;grid-template-columns:repeat(5,1fr);padding:6px max(6px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:2px solid var(--rule);display:grid;grid-template-columns:1fr 1.25fr 1.1fr 1.25fr 1fr;padding:6px max(6px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom));z-index:5}
 nav.tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;color:var(--sub);text-decoration:none;font-size:12px;gap:2px;border-radius:10px}
-nav.tabs a svg{width:24px;height:24px}
+nav.tabs a svg{width:24px;height:24px}nav.tabs a{white-space:nowrap}
 nav.tabs a{position:relative;transition:background .15s,color .15s}
 nav.tabs a[aria-current=page]{color:var(--acc);font-weight:800;background:var(--soft);background:color-mix(in srgb,var(--acc) 14%,transparent)}
 nav.tabs a[aria-current=page]::before{content:'';position:absolute;top:-8px;left:20%;right:20%;height:4px;border-radius:0 0 4px 4px;background:var(--acc)}
@@ -266,6 +266,48 @@ button.wcol{min-height:0;display:flex;flex-direction:column;align-items:center;g
 .summary .charts.emb .charts-g{margin-top:10px}
 .quick.slim .qbtn{min-height:60px;flex-direction:row;gap:10px;font-size:16px}
 .quick.slim .qbtn svg{width:24px;height:24px}
+/* 節約プラン */
+.planlink{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:60px;padding:8px 16px;margin-bottom:12px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--savings);border-radius:14px;color:var(--ink);text-decoration:none}
+.planlink b{display:block;font-size:17px;line-height:1.3}.planlink small{font-size:14px;color:var(--sub);line-height:1.35;display:block}.planlink i{font-style:normal;font-size:24px;color:var(--sub)}
+.pl-judge{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:15px}
+#v-plan .ys-bar{margin:12px 0 10px;overflow:hidden}
+.pl-res{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 18px;margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.pl-res .label{flex:1 0 100%}.pl-res b{font-size:26px;color:var(--savings)}
+.pl,.pl-fix,.pl-hint,.pl-how{margin:0;padding:0;list-style:none}
+.pl-item{padding:14px 0;border-bottom:1px solid var(--line)}.pl-item:last-child{border-bottom:0;padding-bottom:0}
+.pl-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.pl-head b{font-size:17px}.pl-head .chip{margin-left:8px}
+.pl-head .pl-cut{color:var(--savings);font-size:20px}
+.pl-now{font-size:15px;margin-top:2px}
+.pl-bar{display:flex;height:14px;border-radius:5px;overflow:hidden;margin:8px 0;background:var(--soft)}
+.pl-bar i{display:block;height:100%;background:var(--c)}
+.pl-bar i.cut{background:repeating-linear-gradient(45deg,var(--savings) 0 4px,var(--panel) 4px 7px)}
+.pl-hint{font-size:14px;color:var(--sub);display:grid;gap:2px}.pl-hint li{padding-left:1em;text-indent:-1em}.pl-hint li::before{content:'・'}
+.pl-this{margin:6px 0 0;font-size:14px;background:var(--soft);border-radius:8px;padding:6px 10px}
+.pl-fix li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.pl-fix li:last-child{border-bottom:0;padding-bottom:0}
+.pl-fix small{display:block;font-size:13px;color:var(--sub);line-height:1.4}.pl-fix .amt{text-align:right}
+.pl-how{font-size:14px;color:var(--sub);display:grid;gap:4px;margin-top:6px}.pl-how li{padding-left:1em;text-indent:-1em}.pl-how li::before{content:'・'}
+/* 収支カレンダー */
+.cal{padding:12px 6px}
+.cl-sum{display:grid;grid-template-columns:1fr 1fr;gap:2px 18px;padding:0 8px 10px}
+.cl-sum div{display:flex;justify-content:space-between;align-items:baseline;gap:6px}.cl-sum span{font-size:13px;color:var(--sub);white-space:nowrap}.cl-sum b{font-size:16px}.cl-sum .in{color:var(--savings)}
+.cl-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.cl-w{background:var(--panel);text-align:center;font-size:12px;line-height:1.8;color:var(--sub)}
+.cl-x{background:var(--soft)}
+.cl-d{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:2px;min-height:58px;padding:3px 1px 4px;border:0;border-radius:0;background:var(--panel);font-size:11px;line-height:1.3;text-align:right}
+.cl-h{display:flex;align-items:center;justify-content:space-between;padding:0 2px;height:20px}.cl-h b{font-size:13px;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:10px}
+.cl-h i,.cl-sv{font-style:normal;font-size:10px;line-height:14px;padding:0 2px;border:1px solid var(--savings);border-radius:3px;color:var(--savings)}
+.cl-w.sun,.cl-d.sun .cl-h b{color:var(--acc)}.cl-w.sat,.cl-d.sat .cl-h b{color:var(--wants)}
+.cl-d.next{background:var(--soft)}.cl-d.now .cl-h b{background:var(--ink);color:var(--bg)}
+.cl-d[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}.cl-d:focus-visible{outline-offset:-3px}
+.cl-in,.cl-out{white-space:nowrap;padding:0 2px;margin:0 1px;border-radius:3px;letter-spacing:-.02em}
+.cl-in{background:color-mix(in srgb,var(--savings) 16%,var(--panel));color:var(--savings);font-weight:700;font-style:normal}
+.cl-f{display:none}
+@media(min-width:700px){.cal{padding:14px 16px}.cl-sum{grid-template-columns:repeat(4,auto);padding:0 0 12px}.cl-d{min-height:72px;font-size:13px;padding:5px 5px 6px}.cl-f{display:inline}.cl-s{display:none}}
+.cl-lg{display:flex;flex-wrap:wrap;gap:2px 12px;margin:6px 8px 0;font-size:12px}.cl-lg i{margin:0 4px 0 0;padding:0 4px}
+.cl-tip{margin:10px 8px 0}
+.cl-day{margin:10px 8px 0;border-top:1px solid var(--line);padding-top:10px}
+.cl-dh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;margin-bottom:6px;font-size:14px}.cl-dh h3{font-size:17px}
+.cl-n{list-style:none;margin:10px 8px 0;padding:0;font-size:13px;color:var(--sub);display:grid;gap:4px}.cl-n li{padding-left:1em;text-indent:-1em}.cl-n li::before{content:'・'}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -276,6 +318,7 @@ button.wcol{min-height:0;display:flex;flex-direction:column;align-items:center;g
   <section class="view" id="v-list" hidden></section>
   <section class="view" id="v-year" hidden></section>
   <section class="view" id="v-settings" hidden></section>
+  <section class="view" id="v-plan" hidden></section>
   <section class="view" id="v-edit" hidden></section>
 </main>
 
@@ -283,7 +326,7 @@ button.wcol{min-height:0;display:flex;flex-direction:column;align-items:center;g
   <a href="#home" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10l8-6 8 6v10h-5v-6H9v6z"/></svg>ホーム</a>
   <a href="#list" data-tab="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>一覧</a>
   <a href="#input" data-tab="input" class="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>記録</a>
-  <a href="#year" data-tab="year"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16M7 16V9M12 16V5M17 16v-4"/></svg>年間</a>
+  <a href="#year" data-tab="year"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16M7 16V9M12 16V5M17 16v-4"/></svg>月間・年間</a>
   <a href="#settings" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>設定</a>
 </nav>
 

@@ -190,6 +190,24 @@ function monthStats(st, ym, today = todayStr()) {
     remaining: takeHome - saved - spend, spend, saved };
 }
 
+// 収支カレンダー：1か月の記録を日ごとにまとめる。
+// 日ごとの金額は、その日の収入（手取り・ボーナス・扶養手当）と支出（特別費・ふるさと納税も）をすべて数える。
+// 5:2:3の枠外の分（特別費・ボーナス・扶養手当）は monthStats と分けて、画面で説明する。清算は2人の間の移動なので数えない
+function monthCalendar(st, ym) {
+  const [y, m] = ym.split('-').map(Number), num = v => Number(v) || 0;
+  const days = Array.from({ length: daysIn(ym) }, (_, i) => ({ date: `${ym}-${pad(i + 1)}`, d: i + 1, inc: 0, out: 0, saved: 0, recs: [] }));
+  for (const r of st.all()) {
+    if (!['expense', 'income', 'saving', 'furusato'].includes(r.kind) || ymOf(r.date) !== ym) continue;
+    const x = days[+String(r.date).slice(8, 10) - 1]; if (!x) continue;
+    if (r.kind === 'income') x.inc += num(r.amount);
+    else if (r.kind === 'saving') x.saved += num(r.amount);
+    else x.out += r.kind === 'expense' ? Math.round(num(r.total)) : num(r.amount);
+    x.recs.push(r);
+  }
+  const sum = k => days.reduce((a, x) => a + x[k], 0);
+  return { ym, lead: new Date(y, m - 1, 1).getDay(), days, inc: sum('inc'), out: sum('out'), saved: sum('saved') };
+}
+
 function yearStats(st, year, today = todayStr()) {
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${pad(i + 1)}`).map(ym => monthStats(st, ym, today));
   const sumK = k => months.reduce((a, m) => a + m[k], 0);
@@ -896,7 +914,7 @@ function dedupeImports(st) {
 function saveRule(st, key, cat) { st.put({ id: 'rule-' + key, kind: 'rule', key, cat }); }
 
 const api = { savingPlan, dedupeImports, importId, decodeCsv, parseCsvText, parseStatement, planImport, applyImport, saveRule, guessCardCat, merchantKey, cleanStore, settledIds, settleCandidates, computeSettle, analyze, BUCKETS, CATS, UNCAT, SAVING_CAT, bucketOf, catsOf, INCOME_TYPES, PAYERS, todayStr, ymOf, daysIn, addMonths,
-  createStore, postFixed, isDue, alloc, monthStats, yearStats, exportSync, changedSince, decodeSync, merge, resolveConflict, stamp, revsOf, bodyOf, META,
+  createStore, postFixed, isDue, alloc, monthStats, monthCalendar, yearStats, exportSync, changedSince, decodeSync, merge, resolveConflict, stamp, revsOf, bodyOf, META,
   newPairing, acceptPairing, cloudRoom, newJoinCode, joinKeys, sealJoin, openJoin, sealRec, openRec, CLOUD_SQL, newHousehold, makeInvite, acceptInvite, sealSync, openSync, pairTag, makeBackup, readBackup, randomId, recordsCsv, yearCsv, guessCat };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : globalThis);

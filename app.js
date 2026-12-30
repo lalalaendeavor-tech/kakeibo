@@ -289,7 +289,7 @@ function txRow(r) {
 document.addEventListener('click', e => {
   const r = e.target.closest('.tx[data-id]'); if (!r) return;
   const rec = st.get(r.dataset.id); if (!rec) return;
-  const from = r.closest('#v-list') ? { y: window.scrollY } : null;
+  const from = r.closest('#v-list, #v-year') ? { y: window.scrollY, date: rec.date, tab: r.closest('#v-list') ? 'list' : 'year' } : null;
   ({ expense: openExpense, income: openIncome, saving: openSaving, furusato: openFurusato, fixed: openFixed })[rec.kind]?.(rec);
   editFrom = from;
 });
@@ -402,7 +402,43 @@ $('#v-input').addEventListener('click', e => {
 });
 $('#v-input').addEventListener('change', e => { if (e.target.type === 'file') { const f = e.target.files[0]; e.target.value = ''; if (f) startReceipt(f); } });
 
-/* ======================= 年間 ======================= */
+/* ======================= 月間・年間 ======================= */
+/* ---------- 収支カレンダー ----------
+   マスの中は「緑の帯＝収入」「その下＝支出」の2段だけ。細かい額と記録は、日付を押すと下に出す。
+   スマホのマスは7等分で狭いので、10万円以上は「12.5万」と短く書く（広い画面では全部の桁）。 */
+let calSel = '';   // 選んでいる日（YYYY-MM-DD）。見ている月の外なら、今月は今日・ほかの月は選択なし
+const calNum = n => { const a = Math.abs(n), f = nf.format(Math.round(n)); return a < 100000 ? f : `<span class="cl-s">${nf.format(Math.round(n / 1000) / 10)}万</span><span class="cl-f">${f}</span>`; };
+const calDate = date => { const d = new Date(date + 'T00:00'); return `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`; };
+function calendarHtml() {
+  const c = C.monthCalendar(st, month), s = C.monthStats(st, month, today()), now = today();
+  if (C.ymOf(calSel) !== month) calSel = month === nowYm() ? now : '';
+  const any = c.days.some(x => x.recs.length);
+  const cell = (x, i) => {
+    const w = (c.lead + i) % 7;
+    const say = [calDate(x.date), x.date === now ? '今日' : '', x.inc ? `収入 ${yen(x.inc)}` : '', x.out ? `支出 ${yen(x.out)}` : '', x.saved ? `先取り貯蓄 ${yen(x.saved)}` : '', x.recs.length ? '' : '記録なし'].filter(Boolean).join('、');
+    return `<button type="button" class="cl-d${w === 0 ? ' sun' : w === 6 ? ' sat' : ''}${x.date === now ? ' now' : ''}${x.date > now ? ' next' : ''}" data-day="${x.date}" aria-pressed="${x.date === calSel}" aria-label="${esc(say)}">
+      <span class="cl-h"><b class="num">${x.d}</b>${x.saved ? '<i>貯</i>' : ''}</span>${x.inc ? `<span class="cl-in num">${calNum(x.inc)}</span>` : ''}${x.out ? `<span class="cl-out num">${calNum(x.out)}</span>` : ''}</button>`;
+  };
+  const tail = (7 - (c.lead + c.days.length) % 7) % 7, blank = n => '<span class="cl-x"></span>'.repeat(n);
+  // 選んだ日の記録
+  const sel = c.days.find(x => x.date === calSel);
+  const day = !sel ? (any ? '<p class="sub cl-tip">日付を押すと、その日の記録がここに出ます</p>' : '<p class="sub cl-tip">この月の記録はまだありません</p>')
+    : `<div class="cl-day"><div class="cl-dh"><h3>${calDate(sel.date)}</h3>${sel.recs.length ? `<span class="num">${[['収入', sel.inc], ['支出', sel.out], ['貯蓄', sel.saved]].filter(v => v[1]).map(([n, v]) => `${n} <b class="amt">${yen(v)}</b>`).join('　')}</span>` : ''}</div>
+      ${sel.recs.length ? `<div class="listwrap">${sortTx(sel.recs).map(txRow).join('')}</div>` : '<p class="sub" style="margin:4px 0 0">この日の記録はありません</p>'}</div>`;
+  // 合計は、マスの金額をそのまま足したもの。「残る額」だけはホームと同じ計算（手取り − 先取り貯蓄 − 生活の支出）なので、ずれる理由を書く
+  const sp = s.used.special, left = month < nowYm() ? '残った額' : '残る額', extra = [s.bonus ? `ボーナス ${yen(s.bonus)}` : '', s.allowance ? `扶養手当 ${yen(s.allowance)}` : ''].filter(Boolean).join('・');
+  const notes = [
+    !s.takeHome && (c.out || c.saved) ? `手取り（給与）がまだ記録されていないので、「${left}」は出していません。` : '',
+    s.takeHome && sp ? `支出のうち特別費 ${yen(sp)} は、年間予算から出すお金なので「${left}」から引いていません（ホームと同じ計算です）。` : '',
+    s.takeHome && extra ? `収入のうち ${extra} は、手取りに入れないので「${left}」に足していません（ホームと同じ計算です）。` : '',
+    c.days.some(x => x.date > now && x.recs.length) && month === nowYm() ? '今日より先の日の金額は、前もって入っている固定費などです。合計にも入っています。' : '',
+  ].filter(Boolean);
+  return `<div class="cl-sum"><div><span>収入</span><b class="amt in">${yen(c.inc)}</b></div><div><span>支出</span><b class="amt">${yen(c.out)}</b></div>
+      <div><span>貯蓄</span><b class="amt">${yen(c.saved)}</b></div><div><span>${left}</span><b class="amt${s.takeHome && s.remaining < 0 ? ' neg' : ''}">${s.takeHome ? yen(s.remaining) : '—'}</b></div></div>
+    <div class="cl-g" role="group" aria-label="${monthLabel(month)}の収支カレンダー">${[...'日月火水木金土'].map((w, i) => `<span class="cl-w${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}" aria-hidden="true">${w}</span>`).join('')}${blank(c.lead)}${c.days.map(cell).join('')}${blank(tail)}</div>
+    <p class="sub cl-lg"><span><i class="cl-in">収入</i></span><span>帯のない数字は支出</span><span><i class="cl-sv">貯</i>先取り貯蓄をした日</span></p>
+    ${day}${notes.length ? `<ul class="cl-n">${notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}`;
+}
 /* ---------- 年間の図 ---------- */
 // 年間の5:2:3：手取りを100%とした帯。目標の区切り（50%・70%）に線を引く
 function yearSplit(y, set) {
@@ -446,6 +482,7 @@ function yearCats(y) {
     <div class="rank">${rows.map(([c, v, other]) => `<div class="rk-row"><span class="rk-n">${esc(c)}</span><span class="rk-bar"><i style="width:${(v / max * 100).toFixed(1)}%;background:${col(c, other)}"></i></span><span class="rk-v"><b class="amt">${yen(v)}</b><small class="num">${Math.round(v / tot * 100)}%</small></span></div>`).join('')}</div></div>`;
 }
 function renderYear() {
+  settledCache = C.settledIds(st);
   const y = C.yearStats(st, year, today()), set = st.settings();
   const mini = b => {
     const vals = y.months.map(m => m.takeHome ? (b === 'savings' ? m.saved : m.used[b]) / m.takeHome * 100 : null);
@@ -468,7 +505,9 @@ function renderYear() {
   const th = y.months.map(m => m.takeHome);
   const med = y.medical, onestop = y.furusato.filter(r => r.onestop).length;
   const cities = new Set(y.furusato.map(r => r.city)).size;
-  $('#v-year').innerHTML = `<div class="top"><h1>年間の推移</h1>${monthNav(year + '年', 'year')}</div>
+  $('#v-year').innerHTML = `<div class="top"><h1>${st.isClosed(month) ? '🔒 ' : ''}収支カレンダー</h1>${monthNav(monthLabel(month), 'month')}</div>
+    <div class="panel cal" id="y-cal">${calendarHtml()}</div>
+    <div class="top" style="margin-top:20px"><h2 style="font-size:21px">年間の推移</h2>${monthNav(year + '年', 'year')}</div>
     <div class="panel"><div class="grid2"><div><span class="label">手取りの年計</span><div class="amt" style="font-size:22px;font-weight:700">${yen(y.takeHome)}</div></div>
       <div><span class="label">貯蓄率（目標 ${set.ratios.savings}%）</span><div class="amt ${y.takeHome && y.savingRate * 100 < set.ratios.savings ? 'neg' : ''}" style="font-size:22px;font-weight:700">${y.takeHome ? (y.savingRate * 100).toFixed(1) + '%' : '—'}</div></div></div>${yearSplit(y, set)}</div>
     ${(() => { const miss = y.months.filter(m => !m.takeHome && m.spend > 0).map(m => +m.ym.slice(5)); return miss.length ? `<p class="note warn">手取り（給与）が未入力の月があります（${miss.map(n => n + '月').join('・')}）。割合のグラフは手取りをもとに計算するので、収入を記録すると表示されます。</p>` : ''; })()}
@@ -493,7 +532,12 @@ function renderYear() {
       <tbody><tr><td>手取り</td>${th.map(x => `<td>${x ? nf.format(x) : ''}</td>`).join('')}<td><b>${nf.format(y.takeHome)}</b></td></tr>${rows.join('')}</tbody></table></div></div>`;
   const sc = $('#v-year .scroll'); if (sc) requestAnimationFrame(() => { sc.scrollLeft = sc.scrollWidth; });
 }
-$('#v-year').addEventListener('click', e => { if (e.target.closest('[data-act=furusato]')) openFurusato(null, { date: today() }); });
+$('#v-year').addEventListener('click', e => {
+  if (e.target.closest('[data-act=furusato]')) return openFurusato(null, { date: today() });
+  const d = e.target.closest('[data-day]'); if (!d) return;
+  calSel = d.dataset.day; $('#y-cal').innerHTML = calendarHtml();
+  $(`#y-cal [data-day="${calSel}"]`)?.focus({ preventScroll: true });
+});
 
 /* ======================= 節約プラン ======================= */
 const ymShort = ym => (ym.slice(0, 4) === nowYm().slice(0, 4) ? '' : ym.slice(0, 4) + '年') + `${+ym.slice(5)}月`;
@@ -1739,15 +1783,18 @@ showLock();
 
 /* ======================= 編集画面（共通） ======================= */
 let ed = null;
-let editFrom = null;   // 一覧から開いた編集なら { y: 開いたときのスクロール位置 }。ほかから開いたら null
+let editFrom = null;   // 一覧か「月間・年間」から開いた編集なら { tab, date: もとの日付, y: 開いたときのスクロール位置 }。ほかから開いたら null
 const backTo = () => {
   const h = location.hash.slice(1), from = editFrom; editFrom = null; route(); if (!TABS.includes(h)) show('home');
-  if (from && h === 'list') window.scrollTo(0, from.y);
+  if (from && h === from.tab) window.scrollTo(0, from.y);
 };
-// 保存したあとの行き先。一覧から開いた記録は、見ていた月・絞り込み・位置のまま一覧に戻す（続けて次の記録を選べる）
+// 保存したあとの行き先。一覧や「月間・年間」から開いた記録は、見ていた月・絞り込み・日付・位置のまま戻す（続けて次の記録を選べる）
 function afterSave(date, msg, tab) {
   const ym = C.ymOf(date);
-  if (editFrom) { toast(msg + (ym === month ? '' : `（${monthLabel(ym)}の一覧に移りました）`)); return backTo(); }
+  if (editFrom) {
+    const moved = editFrom.tab === 'list' ? (ym === month ? '' : `（${monthLabel(ym)}の一覧に移りました）`) : (date === editFrom.date ? '' : `（${calDate(date)}に移りました）`);
+    toast(msg + moved); return backTo();
+  }
   if (tab === 'home') month = ym;
   toast(msg); go(tab);
 }
