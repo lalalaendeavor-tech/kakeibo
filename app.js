@@ -296,7 +296,7 @@ function sortable(host, sel, axis, { lift = '', onMove = () => {}, onDrop }) {
   };
   const scroll = () => {   // 長い一覧は、画面の端へ持っていくと送られる
     if (!drag) return;
-    const top = 90, bottom = innerHeight - $('nav.tabs').getBoundingClientRect().height * zoomK() - 60, d = drag.y < top ? drag.y - top : drag.y > bottom ? drag.y - bottom : 0;
+    const top = 90, bottom = innerHeight - $('nav.tabs').getBoundingClientRect().height * zoomK() - 60, d = drag.y < top && drag.y < drag.y0 - 8 ? drag.y - top : drag.y > bottom && drag.y > drag.y0 + 8 ? drag.y - bottom : 0;
     if (d) { window.scrollBy(0, Math.max(-14, Math.min(14, d / 5))); place(); }
     raf = requestAnimationFrame(scroll);
   };
@@ -314,7 +314,7 @@ function sortable(host, sel, axis, { lift = '', onMove = () => {}, onDrop }) {
     clear(); press = { x: e.clientX, y: e.clientY, id: e.pointerId };
     timer = setTimeout(() => {
       if (!press) return;
-      drag = { it, x: press.x, y: press.y, before: keys() };
+      drag = { it, x: press.x, y: press.y, y0: press.y, before: keys() };
       it.classList.add('lifted'); document.documentElement.classList.add('sorting');
       try { it.setPointerCapture(press.id); } catch (err) {}
       try { getSelection().removeAllRanges(); navigator.vibrate && navigator.vibrate(12); } catch (err) {}

@@ -1,7 +1,7 @@
 <!DOCTYPE html><meta charset=utf-8><body><pre id=o>実行中</pre><script>
 const out=[],log=(...a)=>out.push(a.join(' ')),wait=ms=>new Promise(r=>setTimeout(r,ms));
 let f,w,d; const $=s=>d.querySelector(s),$$=s=>[...d.querySelectorAll(s)];
-async function open(src,q,width,hash='home'){ if(f)f.remove(); f=document.createElement('iframe'); f.style.cssText=`border:0;width:${width}px;height:800px`; f.src=src+'?'+q+'#'+hash; document.body.append(f); await new Promise(r=>f.onload=r); w=f.contentWindow; d=w.document; await wait(250); }
+async function open(src,q,width,hash='home'){ if(f)f.remove(); f=document.createElement('iframe'); f.style.cssText=`border:0;width:${width}px;height:800px`; f.setAttribute('aria-hidden','true');f.src=src+'?'+q+'#'+hash; document.body.append(f); await new Promise(r=>f.onload=r); w=f.contentWindow; d=w.document; await wait(250); }
 const ok=(n,c,x='')=>log(c?'OK':'NG',n,x);
 const go=async h=>{w.location.hash=h;await wait(90)};
 const shown=()=>$$('.view').filter(v=>!v.hidden).map(v=>v.id).join();
