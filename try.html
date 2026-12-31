@@ -162,15 +162,15 @@ tr.sub td{font-weight:700;background:var(--soft)}
 .export button{min-height:52px;font-weight:700}
 /* タブ */
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:2px solid var(--rule);display:grid;grid-template-columns:1fr 1.25fr 1.1fr 1.25fr 1fr;padding:6px max(6px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom));z-index:5}
-nav.tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;padding:0;border:0;background:transparent;color:var(--sub);font-size:12px;gap:2px;border-radius:10px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-nav.tabs button svg{width:24px;height:24px}nav.tabs button{white-space:nowrap}
-nav.tabs button{position:relative;transition:background .15s,color .15s}
-nav.tabs button[aria-current=page]{color:var(--acc);font-weight:800;background:var(--soft);background:color-mix(in srgb,var(--acc) 14%,transparent)}
-nav.tabs button[aria-current=page]::before{content:'';position:absolute;top:-8px;left:20%;right:20%;height:4px;border-radius:0 0 4px 4px;background:var(--acc)}
-nav.tabs button[aria-current=page] svg{stroke-width:2.6}
-nav.tabs button.add[aria-current=page]{color:#fff;background:var(--acc);box-shadow:0 0 0 3px var(--panel),0 0 0 5px var(--acc)}
-@media(hover:hover){nav.tabs button:not(.add):not([aria-current=page]):hover{background:var(--soft);color:var(--ink)}}
-nav.tabs button.add{color:var(--acc);background:var(--panel);border:2px solid var(--acc);margin:0 4px;font-weight:700}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;color:var(--sub);text-decoration:none;font-size:12px;gap:2px;border-radius:10px;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+nav.tabs a svg{width:24px;height:24px}nav.tabs a{white-space:nowrap}
+nav.tabs a{position:relative;transition:background .15s,color .15s}
+nav.tabs a[aria-current=page]{color:var(--acc);font-weight:800;background:var(--soft);background:color-mix(in srgb,var(--acc) 14%,transparent)}
+nav.tabs a[aria-current=page]::before{content:'';position:absolute;top:-8px;left:20%;right:20%;height:4px;border-radius:0 0 4px 4px;background:var(--acc)}
+nav.tabs a[aria-current=page] svg{stroke-width:2.6}
+nav.tabs a.add[aria-current=page]{color:#fff;background:var(--acc);box-shadow:0 0 0 3px var(--panel),0 0 0 5px var(--acc)}
+@media(hover:hover){nav.tabs a:not(.add):not([aria-current=page]):hover{background:var(--soft);color:var(--ink)}}
+nav.tabs a.add{color:var(--acc);background:var(--panel);border:2px solid var(--acc);margin:0 4px;font-weight:700}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:8px 8px 8px 18px;border-radius:24px;opacity:0;transition:.25s;pointer-events:none;z-index:9;font-size:15px;display:flex;gap:10px;align-items:center;width:max-content;max-width:min(92vw,440px)}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .toast span{flex:1 1 auto}.toast button{flex:none;white-space:nowrap;min-height:36px;background:transparent;color:var(--bg);border-color:var(--bg);font-size:14px}
@@ -321,7 +321,7 @@ button.wcol{min-height:0;display:flex;flex-direction:column;align-items:center;g
 .cu-s[aria-checked=true] i{background:light-dark(#1f7a55,#3f9c76)}.cu-s[aria-checked=true] i::before{transform:translateX(20px)}
 .cu-k{font-size:12px;line-height:1.3;color:var(--sub);text-align:center}
 .cu-sub{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid var(--line);padding-top:8px}.cu-sub button{min-height:40px;font-size:14px;padding:0 12px;border-radius:20px;color:var(--sub)}.cu-sub button[aria-pressed=true]{color:var(--ink);border-color:var(--ink);font-weight:700}
-.lifted{position:relative;z-index:6;outline:3px solid var(--acc);outline-offset:1px;transform:scale(1.04);box-shadow:0 8px 24px rgba(0,0,0,.28)}nav.tabs button.lifted:not(.add):not([aria-current=page]){background:var(--panel);color:var(--ink)}
+.lifted{position:relative;z-index:6;outline:3px solid var(--acc);outline-offset:1px;transform:scale(1.04);box-shadow:0 8px 24px rgba(0,0,0,.28)}nav.tabs a.lifted:not(.add):not([aria-current=page]){background:var(--panel);color:var(--ink)}
 .sorting,.sorting *{-webkit-user-select:none!important;user-select:none!important;cursor:grabbing!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -339,11 +339,11 @@ button.wcol{min-height:0;display:flex;flex-direction:column;align-items:center;g
 </main>
 
 <nav class="tabs" aria-label="メイン">
-  <button type="button" data-tab="home" data-key="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10l8-6 8 6v10h-5v-6H9v6z"/></svg>ホーム</button>
-  <button type="button" data-tab="list" data-key="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>一覧</button>
-  <button type="button" data-tab="input" data-key="input" class="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>記録</button>
-  <button type="button" data-tab="year" data-key="year"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16M7 16V9M12 16V5M17 16v-4"/></svg>月間・年間</button>
-  <button type="button" data-tab="settings" data-key="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>設定</button>
+  <a href="#home" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10l8-6 8 6v10h-5v-6H9v6z"/></svg>ホーム</a>
+  <a href="#list" data-tab="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>一覧</a>
+  <a href="#input" data-tab="input" class="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>記録</a>
+  <a href="#year" data-tab="year"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16M7 16V9M12 16V5M17 16v-4"/></svg>月間・年間</a>
+  <a href="#settings" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>設定</a>
 </nav>
 
 <div class="sheet" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="c-msg">

@@ -221,6 +221,7 @@ document.addEventListener('toggle', e => {
 }, true);
 
 /* ---------- 画面の表示を変える ---------- */
+if (!$('#v-custom')) $('#v-edit').insertAdjacentHTML('beforebegin', '<section class="view" id="v-custom" hidden></section>');   // 更新の途中で前の版の index.html と組み合わさっても動くように
 let custTab = 'home';
 document.addEventListener('click', e => { const b = e.target.closest('[data-lay]'); if (b) { custTab = b.dataset.lay; go('custom'); } });
 const lookSync = () => { const c = $('#s-look'); if (c) c.outerHTML = lookPanel(); if (!$('#v-custom').hidden) renderCustom(); };   // 設定の入力途中を消さないよう、この欄だけ描き直す
@@ -336,6 +337,9 @@ function sortable(host, sel, axis, { lift = '', onMove = () => {}, onDrop }) {
 const tabCols = () => { const n = $('nav.tabs'); n.style.gridTemplateColumns = $$('[data-tab]', n).map(b => TAB_W[b.dataset.tab] + 'fr').join(' '); };
 function applyTabs() { const n = $('nav.tabs'); tabOrder().forEach(t => n.append($(`[data-tab="${t}"]`, n))); tabCols(); }
 function setTabs(order) { putView('tabs', order.join() === TAB_IDS.join() ? null : { order }); applyTabs(); lookSync(); }
+// タブはリンクのままだと、iPhoneの長押しでリンクの下見やリンクのドラッグが始まるので、ボタンとして扱う（押したときの動きは「編集画面」の下にある）
+$$('nav.tabs a').forEach(a => { a.dataset.key = a.dataset.tab; a.removeAttribute('href'); a.setAttribute('role', 'button'); a.tabIndex = 0; });
+$('nav.tabs').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.tab) { e.preventDefault(); e.target.click(); } });
 sortable($('nav.tabs'), '', 'x', {
   lift: 'タブを持ち上げました。左右に動かして離すと決まります', onMove: tabCols,
   onDrop: (after, before) => {

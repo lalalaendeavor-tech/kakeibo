@@ -28,7 +28,7 @@ async function drag(el,to,{hold=560,cancel}={}){let [x,y]=c(el);pt(el,'pointerdo
  await open('try.html','s=x&z='+z,405);
  let y=$('[data-tab=year]'),L=$$('nav.tabs [data-tab]')[0];
  const lift=await drag(y,c(L));ok('月間・年間を左端へ z='+z,lift&&tabs()==='year,home,list,input,settings'&&shown()==='v-home',tabs()+' '+msg());
- ok('はみ出しなし',!$$('nav.tabs button').some(a=>a.scrollWidth>a.clientWidth)&&d.documentElement.scrollWidth<=d.documentElement.clientWidth,$('nav.tabs').style.gridTemplateColumns);
+ ok('はみ出しなし',!$$('nav.tabs a').some(a=>a.scrollWidth>a.clientWidth)&&d.documentElement.scrollWidth<=d.documentElement.clientWidth,$('nav.tabs').style.gridTemplateColumns);
  await wait(400);$('#t-act').click();await wait(60);ok('元に戻す',tabs()===TB.join()&&!('view' in local()),msg());
  await drag($('[data-tab=home]'),c($('[data-tab=settings]')));ok('ホームを右端へ',tabs()==='list,input,year,settings,home',tabs());}
  await wait(1700);ok('お知らせは約1.5秒で消える',!msg());
@@ -70,6 +70,8 @@ async function drag(el,to,{hold=560,cancel}={}){let [x,y]=c(el);pt(el,'pointerdo
  $('[data-nav=month][data-d="-1"]').click();await wait(80);$('[data-day="2026-11-08"]').click();await wait(700);{const y3=w.scrollY;$$('#y-cal .tx')[0].click();await wait(80);$('#v-edit [data-act=close]').click();await wait(80);ok('カレンダーの戻り先',shown()==='v-year'&&Math.abs(w.scrollY-y3)<2)}
  $('.hid summary').scrollIntoView();$('.hid summary').click();await wait(120);ok('隠した表は右端まで送って出る',$('.hid .scroll').scrollLeft>0,$('.hid').textContent.slice(0,60));
  await open('try.html','s=x&z=l&view='+encodeURIComponent('{"year":{"off":["cal"]}}'),405,'year');$('.hid summary').click();await wait(150);ok('隠したカレンダーも文字が収まる',!$$('.cl-in,.cl-out').some(x=>x.scrollWidth>x.clientWidth+1)&&/収支カレンダー/.test($('.hid').textContent));
+ // 版が混ざっても動く
+ for(const m of ['mixA.html','mixB.html']){await open(m,'s=x&z=l',405);const r=[];for(const v of TB){$(`[data-tab=${v}]`).click();await wait(80);r.push(shown())}ok('版が混ざっても動く '+m,r.join()===TB.map(v=>'v-'+v).join(),r.join())}
  // 知らない項目・壊れた設定
  await open('try.html','s=x&z=l&view='+encodeURIComponent('{"home":{"order":["recent","zzz","sum"],"off":["zzz","sum"]},"tabs":{"order":["year","home"]},"input":{"off":["payer"]},"list":5}'),405);
  ok('項目が増減しても並びが決まる',shown()==='v-home',tabs()+' '+$$('#v-home .sec').length);await go('custom');log('  ',rows());await go('input');ok('支払い元は隠せない',!$('#v-input .hid')&&!!$('[data-seg=payer]'));await go('list');ok('一覧',$$('#v-list .tx').length>5);
