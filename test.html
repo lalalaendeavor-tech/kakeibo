@@ -1,0 +1,82 @@
+<!DOCTYPE html><meta charset=utf-8><body><pre id=o>実行中</pre><script>
+const out=[],log=(...a)=>out.push(a.join(' ')),wait=ms=>new Promise(r=>setTimeout(r,ms));
+let f,w,d; const $=s=>d.querySelector(s),$$=s=>[...d.querySelectorAll(s)];
+async function open(src,q,width,hash='home'){ if(f)f.remove(); f=document.createElement('iframe'); f.style.cssText=`border:0;width:${width}px;height:800px`; f.src=src+'?'+q+'#'+hash; document.body.append(f); await new Promise(r=>f.onload=r); w=f.contentWindow; d=w.document; await wait(250); }
+const ok=(n,c,x='')=>log(c?'OK':'NG',n,x);
+const go=async h=>{w.location.hash=h;await wait(90)};
+const shown=()=>$$('.view').filter(v=>!v.hidden).map(v=>v.id).join();
+const msg=()=>$('#toast').classList.contains('on')?$('#t-msg').textContent:'';
+const tabs=()=>$$('nav.tabs [data-tab]').map(a=>a.dataset.tab).join();
+const rows=()=>$$('#cu-list [data-key]').map(a=>a.dataset.key).join();
+const local=()=>JSON.parse(w.localStorage.getItem('fufu-kakeibo.local'));
+const TB=['home','list','input','year','settings'];
+// 画面の形：見えている部品の位置と大きさと文字
+const shape=v=>$$('#v-'+v+' *').filter(e=>!e.closest('.lay')&&!e.closest('#s-look')&&e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect();return e.tagName+Math.round(r.left*10)+','+Math.round((r.top+w.scrollY)*10)+','+Math.round(r.width*10)+','+Math.round(r.height*10)+(e.children.length?'':e.textContent.trim())});
+const pt=(t,type,x,y,o={})=>t.dispatchEvent(new w.PointerEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:5,isPrimary:true,pointerType:'touch',button:0,...o}));
+const c=e=>{const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};
+async function drag(el,to,{hold=560,cancel}={}){let [x,y]=c(el);pt(el,'pointerdown',x,y);await wait(hold);const n=8;for(let i=1;i<=n;i++){pt(el,'pointermove',x+(to[0]-x)*i/n,y+(to[1]-y)*i/n);await wait(12)}const lifted=el.classList.contains('lifted');if(cancel)pt(el,'pointercancel',...to);else{pt(el,'pointerup',...to);el.click()}await wait(60);return lifted}
+(async()=>{try{
+ // 1 更新しただけでは変わらない
+ for(const [z,wd,t] of [['m',375,'light'],['l',405,'light'],['l',405,'dark'],['xl',405,'light'],['l',1100,'light'],['xl',335,'light']])for(const s of z==='l'&&wd===405?['base','x','empty','noinc','over']:['x']){
+  const A={};for(const src of ['base/try.html','try.html']){await open(src,`s=${s}&z=${z}&t=${t}`,wd);A[src]={};for(const v of TB){await go(v);await wait(60);A[src][v]=shape(v);A[src].nav=shape.call?$$('nav.tabs [data-tab]').map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join()+w.getComputedStyle(e).color+w.getComputedStyle(e).fontSize}).join('|'):''}}
+  const bad=TB.filter(v=>{let a=A['base/try.html'][v],b=A['try.html'][v];if(v==='settings'){a=a.map(x=>x.replace(/^(\w+?)(-?\d+),-?\d+/,'$1$2'));b=b.map(x=>x.replace(/^(\w+?)(-?\d+),-?\d+/,'$1$2'))}return a.join('\n')!==b.join('\n')}).map(v=>{const a=A['base/try.html'][v],b=A['try.html'][v];const i=a.findIndex((x,i)=>x!==b[i]);return v+`(${a.length}/${b.length} ${a[i]}≠${b[i]})`});
+  ok(`前と同じ形 ${s} z=${z} w=${wd} ${t}`,!bad.length&&A['base/try.html'].nav===A['try.html'].nav,bad.join(' ')+(A['base/try.html'].nav===A['try.html'].nav?'':'\n'+A['base/try.html'].nav+'\n'+A['try.html'].nav));
+  if(z==='l'&&s==='x')ok('設定なしなら何も保存しない',!('view' in local()));
+ }
+ // 2 タブの長押し
+ for(const z of ['m','l','xl']){
+ await open('try.html','s=x&z='+z,405);
+ let y=$('[data-tab=year]'),L=$$('nav.tabs [data-tab]')[0];
+ const lift=await drag(y,c(L));ok('月間・年間を左端へ z='+z,lift&&tabs()==='year,home,list,input,settings'&&shown()==='v-home',tabs()+' '+msg());
+ ok('はみ出しなし',!$$('nav.tabs button').some(a=>a.scrollWidth>a.clientWidth)&&d.documentElement.scrollWidth<=d.documentElement.clientWidth,$('nav.tabs').style.gridTemplateColumns);
+ $('#t-act').click();await wait(60);ok('元に戻す',tabs()===TB.join()&&!('view' in local()),msg());
+ await drag($('[data-tab=home]'),c($('[data-tab=settings]')));ok('ホームを右端へ',tabs()==='list,input,year,settings,home',tabs());}
+ await wait(1700);ok('お知らせは約1.5秒で消える',!msg());
+ await open('try.html','keep=1&z=l',405);ok('開き直しても残る',tabs()==='list,input,year,settings,home'&&shown()==='v-home',tabs());
+ await wait(400);$('[data-tab=year]').click();await wait(80);ok('ふつうのタップ',shown()==='v-year');
+ const b4=tabs();await drag($('[data-tab=year]'),c($('[data-tab=list]')),{hold:120});ok('短い押しでは動かない',tabs()===b4);
+ await drag($('[data-tab=year]'),c($('[data-tab=list]')),{cancel:true});ok('途中で切れたら元の並び',tabs()===b4,msg());
+ await wait(400);
+ // 編集中
+ await go('home');$$('#v-home .tx')[0].click();await wait(80);const am=$('#v-edit input.yen')||$('#v-edit input.n');am.value='999';am.dispatchEvent(new w.Event('input',{bubbles:true}));await drag($('[data-tab=year]'),c($('[data-tab=list]')));ok('編集中に並べ替えても入力は残る',shown()==='v-edit'&&am.value==='999',tabs());await wait(400);
+ $('[data-tab=list]').click();await wait(80);ok('編集中のタップは確かめる',!$('#confirm').hidden);$('#c-no').click();await wait(50);ok('やめると残る',shown()==='v-edit');$('[data-tab=home]').click();await wait(80);$('#c-ok').click();await wait(80);ok('保存せずに閉じる',shown()==='v-home');
+ await go('input');$('#q-amt').value='1,234';$('[data-tab=input]').click();await wait(60);ok('同じタブを押しても入力は消えない',$('#q-amt').value==='1,234');
+ // 3 項目
+ await open('try.html','s=x&z=l',405);
+ $('#v-home [data-lay]').click();await wait(80);ok('変える画面',shown()==='v-custom'&&$('nav.tabs [aria-current]').dataset.tab==='home',rows());
+ $('[data-key=plan] [data-on]').click();await wait(40);$('[data-key=special] [data-on]').click();await wait(40);$('[data-key=sync] [data-on]').click();await wait(40);$('[data-on="sum.use"]').click();await wait(40);$('[data-on="envs.savings"]').click();await wait(40);
+ ok('隠す',JSON.stringify(local().view.home.off)==='["plan","special","sync","sum.use","envs.savings"]',JSON.stringify(local().view));
+ $('[data-key=recent] [data-mv="-1"]').click();await wait(40);ok('↑で上へ',rows()==='sum,quick,plan,envs,special,recent,sync,close'&&d.activeElement.dataset.mv==='-1',rows());
+ {const el=$('[data-key=recent]');const l=await drag(el,c($('[data-key=quick]')));ok('項目を長押しで上へ',l&&rows()==='sum,recent,quick,plan,envs,special,sync,close'||rows()==='sum,quick,recent,plan,envs,special,sync,close',rows());}
+ await wait(400);$('[data-act=done]').click();await wait(100);
+ ok('ホームに出る',shown()==='v-home'&&!/節約プラン/.test($$('#v-home .sec').filter(x=>!x.closest('.hid')).map(x=>x.textContent).join())&&!/手取りの使い道/.test($('.summary').textContent)&&$$('#v-home .envs .env').length===2,$('.hid summary').textContent+' / 共有欄が上:'+!!$('#sync-card:not(.hid *)'));
+ $('.hid summary').click();await wait(80);const pl=$('.hid .planlink');pl.click();await wait(80);ok('隠した節約プランへ行ける',shown()==='v-plan');w.history.back();await wait(100);
+ // 残る・戻せる
+ await open('try.html','keep=1&z=l',405);ok('開き直しても残る',$$('#v-home .envs .env').length===2);
+ await go('custom');$('[data-act=reset]').click();await wait(60);ok('初めの形に戻す',!('view' in local()),rows()+' '+msg());$('#t-act').click();await wait(60);ok('戻したのを取り消す',local().view.home.off.length===5);
+ // 一番下まで運ぶ（自動で送る）
+ $('[data-v=settings]').click();await wait(80);{const el=$('#cu-list [data-key]');const [x,y]=c(el);pt(el,'pointerdown',x,y);await wait(560);pt(el,'pointermove',x,790);await wait(2600);pt(el,'pointerup',x,790);await wait(80);ok('長い一覧の下まで運べる',rows().endsWith('basic'),rows()+' y='+w.scrollY)}
+ await wait(400);$('[data-act=done]').click();await wait(80);ok('設定の並び',shown()==='v-settings'&&!!$('#s-look')&&$$('#v-settings .sec').length===14,$$('#v-settings .sec h2').map(x=>x.textContent.slice(0,6)).join());
+ $('[data-act=look-reset]').click();await wait(80);ok('すべて初めに戻す',!('view' in local())&&!$('#v-settings .sec'),msg());
+ // 絞り込みを隠す
+ await open('try.html','s=x&z=l&view='+encodeURIComponent('{"list":{"off":["kind","payer","settle"]}}'),405,'list');
+ ok('しぼるボタンが隠れる',!!$('.hid [data-seg=lf]')&&!!$('.hid [data-act=settle]'));
+ await go('home');$('[data-act=uncat]').click();await wait(100);ok('分類するから来たら、しぼるボタンが出る',shown()==='v-list'&&!!$('[data-seg=lf]')&&!$('.hid [data-seg=lf]'));
+ $('[data-seg=lf] [data-v=all]').click();await wait(60);ok('すべてに戻すと隠れる',!!$('.hid [data-seg=lf]'));
+ w.scrollTo(0,400);await wait(50);{const y2=w.scrollY;$$('#v-list .tx')[5].click();await wait(80);$('#v-edit .savebar .primary').click();await wait(120);ok('一覧の戻り先',shown()==='v-list'&&Math.abs(w.scrollY-y2)<2,msg())}
+ // 月間・年間を並べ替え
+ await open('try.html','s=x&z=l&view='+encodeURIComponent('{"year":{"order":["ysum","flow","cal","ratio","ycats","report","medical","furusato","special","table"],"off":["table"]}}'),405,'year');
+ ok('見出し',$$('#v-year .top h1,#v-year .top h2').map(x=>x.textContent).join()==='年間の推移,収支カレンダー,年間の推移',$$('#v-year .top').map(x=>x.textContent.trim().replace(/\s+/g,' ')).join(' | '));
+ $('[data-nav=month][data-d="-1"]').click();await wait(80);$('[data-day="2026-11-08"]').click();await wait(700);{const y3=w.scrollY;$$('#y-cal .tx')[0].click();await wait(80);$('#v-edit [data-act=close]').click();await wait(80);ok('カレンダーの戻り先',shown()==='v-year'&&Math.abs(w.scrollY-y3)<2)}
+ $('.hid summary').scrollIntoView();$('.hid summary').click();await wait(120);ok('隠した表は右端まで送って出る',$('.hid .scroll').scrollLeft>0,$('.hid').textContent.slice(0,60));
+ await open('try.html','s=x&z=l&view='+encodeURIComponent('{"year":{"off":["cal"]}}'),405,'year');$('.hid summary').click();await wait(150);ok('隠したカレンダーも文字が収まる',!$$('.cl-in,.cl-out').some(x=>x.scrollWidth>x.clientWidth+1)&&/収支カレンダー/.test($('.hid').textContent));
+ // 知らない項目・壊れた設定
+ await open('try.html','s=x&z=l&view='+encodeURIComponent('{"home":{"order":["recent","zzz","sum"],"off":["zzz","sum"]},"tabs":{"order":["year","home"]},"input":{"off":["payer"]},"list":5}'),405);
+ ok('項目が増減しても並びが決まる',shown()==='v-home',tabs()+' '+$$('#v-home .sec').length);await go('custom');log('  ',rows());await go('input');ok('支払い元は隠せない',!$('.hid')&&!!$('[data-seg=payer]'));await go('list');ok('一覧',$$('#v-list .tx').length>5);
+ // 合計は同じ
+ for(const s of ['x','over']){const g=[];for(const v of ['','&view='+encodeURIComponent('{"home":{"order":["envs","sum"],"off":["plan"]},"list":{"off":["kind"]}}')]){await open('try.html','s='+s+'&z=l'+v,405);const a=$('#v-home .big').textContent;await go('list');g.push(a+$$('#v-list .sub.num').map(x=>x.textContent).join())}ok('数字は同じ '+s,g[0]===g[1],g[0])}
+ for(const [z,wd] of [['m',335],['l',335],['xl',335],['xl',390],['l',1100]]){await open('try.html','s=x&z='+z,wd,'custom');let bad=[];for(const t of TB){$(`[data-v=${t}]`).click();await wait(40);$$('#v-custom *').filter(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth).forEach(e=>bad.push(t+':'+e.className+e.textContent.slice(0,12)))}ok(`変える画面のはみ出し z=${z} w=${wd}`,!bad.length&&d.documentElement.scrollWidth<=d.documentElement.clientWidth,bad.slice(0,4).join(' '))}
+}catch(e){log('例外',e.stack)}
+ f.remove();document.getElementById('o').textContent=out.join('\n')+'\n終わり';
+})();
+</script>
