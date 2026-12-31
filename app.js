@@ -234,19 +234,19 @@ const lookPanel = () => `<div class="panel" id="s-look"><h2>画面の表示</h2>
     <p class="sub"><b>下のタブの順番：</b>タブを長押しすると持ち上がります。そのまま左右に動かして離すと決まります。</p>
     <p class="sub"><b>画面の中の項目：</b>順番を変えたり、使わない項目を隠したりできます。どちらも変わるのはこの端末だけで、相手の画面は変わりません。</p>
     <button type="button" class="wide" data-lay="home">画面の中の項目を変える</button>
-    ${local.view ? '<button type="button" class="ghost wide" style="margin-top:8px" data-act="look-reset">タブも項目も、すべて初めの形に戻す</button>' : ''}</div>`;
+    ${local.view ? '<button type="button" class="ghost wide" style="margin-top:8px" data-act="look-reset">すべて初めの形に戻す</button>' : ''}</div>`;
 function renderCustom() {
   const L = layoutOf(custTab), S = SECTIONS[custTab], n = L.order.length;
   const row = (id, i) => {
     const x = S.find(v => v.id === id), on = !L.off.has(id);
     return `<li class="cu${on ? '' : ' off'}" data-key="${id}"><span class="cu-n"><i aria-hidden="true"></i><span><b>${esc(x.name)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span></span>
       <button type="button" class="cu-m" data-mv="-1" aria-label="${esc(x.name)}を上へ"${i ? '' : ' disabled'}>↑</button><button type="button" class="cu-m" data-mv="1" aria-label="${esc(x.name)}を下へ"${i < n - 1 ? '' : ' disabled'}>↓</button>
-      ${x.keep ? '<span class="cu-k">いつも<br>出す</span>' : `<button type="button" class="cu-s" role="switch" aria-checked="${on}" data-on="${id}" aria-label="${esc(x.name)}を出す"><span>${on ? '出す' : '隠す'}</span></button>`}
+      ${x.keep ? '<span class="cu-k">いつも<br>出す</span>' : `<button type="button" class="cu-s" role="switch" aria-checked="${on}" data-on="${id}" aria-label="${esc(x.name)}を出す"><i></i></button>`}
       ${x.sub && on ? `<div class="cu-sub" role="group" aria-label="${esc(x.name)}の中">${x.sub.map(([c, l]) => { const o = L.sub(id, c); return `<button type="button" aria-pressed="${o}" data-on="${id}.${c}">${o ? '✓ ' : ''}${esc(l)}</button>`; }).join('')}</div>` : ''}</li>`;
   };
   $('#v-custom').innerHTML = `<div class="top"><h1>画面の表示を変える</h1><button type="button" class="primary" data-act="done">完了</button></div>
     ${seg('cu', custTab, tabOrder().map(t => [t, TAB_NAME[t]]))}
-    <p class="sub" style="margin:10px 0">項目を長押しすると持ち上がり、上下に動かして順番を変えられます。隠した項目は、画面の一番下からいつでも見られます。変わるのはこの端末だけです。</p>
+    <p class="sub" style="margin:10px 0">項目を長押しして上下に動かすと、順番が変わります。右のスイッチを切ると隠れます（画面の一番下から、いつでも見られます）。変わるのはこの端末だけです。</p>
     <ul class="cus" id="cu-list">${L.order.map(row).join('')}</ul>
     <div class="actions"><button type="button" data-act="reset"${L.custom ? '' : ' disabled'}>${esc(TAB_NAME[custTab])}を初めの形に戻す</button><button type="button" class="primary" data-act="done">完了</button></div>`;
 }
