@@ -61,11 +61,11 @@ const monthLabel = ym => `${ym.slice(0, 4)}年${+ym.slice(5)}月`;
 
 /* ---------- トースト・確認 ---------- */
 let toastTimer;
-function toast(msg, action) {
+function toast(msg, action, ms) {
   const t = $('#toast'), b = $('#t-act');
   $('#t-msg').textContent = msg;
   b.hidden = !action; if (action) { b.textContent = action.label; b.onclick = () => { t.classList.remove('on'); action.run(); }; }
-  t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), action ? 6000 : 2400);
+  t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms || (action ? 6000 : 2400));
 }
 // no：右側（何もしない側）のボタンの文字。okと同じ言葉になるときは、必ず別の言葉を渡す
 function confirmBox(msg, ok = 'OK', alertOnly = false, danger = false, no = 'やめる') {
@@ -104,20 +104,250 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- 画面遷移 ---------- */
-const TABS = ['home', 'list', 'input', 'year', 'settings', 'plan'];   // plan（節約プラン）は下のタブには出さず、ホームから開く
+const TABS = ['home', 'list', 'input', 'year', 'settings', 'plan', 'custom'];   // plan（節約プラン）と custom（画面の表示を変える）は、下のタブには出さない
 function show(view) {
   $$('.view').forEach(v => v.hidden = v.id !== 'v-' + view);
-  $$('nav.tabs a').forEach(a => a.dataset.tab === (view === 'plan' ? 'home' : view) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  $$('nav.tabs [data-tab]').forEach(a => a.dataset.tab === (view === 'plan' ? 'home' : view === 'custom' ? custTab : view) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   window.scrollTo(0, 0);
 }
 function route() {
   C.postFixed(st, nowYm());
   const h = location.hash.slice(1), v = TABS.includes(h) ? h : 'home';
-  ({ home: renderHome, list: renderList, input: renderInput, year: renderYear, settings: renderSettings, plan: renderPlan })[v]();
+  if (v !== hidOpen) hidOpen = '';
+  ({ home: renderHome, list: renderList, input: renderInput, year: renderYear, settings: renderSettings, plan: renderPlan, custom: renderCustom })[v]();
   show(v);
 }
 window.addEventListener('hashchange', route);
 const go = tab => { if (location.hash === '#' + tab) route(); else location.hash = tab; };
+
+/* ======================= 画面の並びと表示（この端末だけ） =======================
+   下のタブは長押しで並べ替え、タブの中の項目は「画面の表示を変える」で並べ替え・出す・隠すを選ぶ。
+   保存先は local.view（この端末の中）。共有のデータには入れないので、相手の画面は変わらない。
+   初めの形のままなら何も保存せず、画面も前と同じに出る。あとの版で項目が増えたら、初めの並びで隣にある項目のそばに入る。
+   隠した項目は消さずに、画面の一番下の「隠している項目を見る」に入れる（使えなくなる機能を作らないため）。 */
+const TAB_IDS = ['home', 'list', 'input', 'year', 'settings'];
+const TAB_NAME = { home: 'ホーム', list: '一覧', input: '記録', year: '月間・年間', settings: '設定' };
+const TAB_W = { home: 1, list: 1.25, input: 1.1, year: 1.25, settings: 1 };   // 列の幅（タブと一緒に動く）
+// keep：いつも出す項目（隠せない）　sub：中で出す・隠すを選べるもの　all：sub を全部隠したら、項目ごと隠す
+const SECTIONS = {
+  home: [
+    { id: 'sum', name: '今月まだ使える額', sub: [['bars', '収入と出たお金の棒'], ['use', '手取りの使い道の円'], ['cats', 'カテゴリ別の円'], ['who', '手取りの内訳']] },
+    { id: 'quick', name: 'レシートを撮る・金額を入れる' },
+    { id: 'plan', name: '節約プラン' },
+    { id: 'envs', name: 'グループごとの「あと使える額」', sub: [['needs', 'NEEDS'], ['wants', 'WANTS'], ['savings', 'SAVINGS']], all: true },
+    { id: 'special', name: '特別費' },
+    { id: 'sync', name: 'データ共有', note: '共有がうまくいかないときは、隠していても一番上に出ます' },
+    { id: 'recent', name: 'この月の記録' },
+    { id: 'close', name: '月を締めるボタン' }],
+  list: [
+    { id: 'kind', name: '種類でしぼるボタン', note: 'しぼっている間は、隠していても出ます' },
+    { id: 'payer', name: '支払い元でしぼるボタン', note: 'しぼっている間は、隠していても出ます' },
+    { id: 'sum', name: '件数と支出の合計' },
+    { id: 'settle', name: '清算' },
+    { id: 'list', name: '記録の一覧', keep: true }],
+  input: [
+    { id: 'payer', name: '支払い元', keep: true },
+    { id: 'shoot', name: 'レシートを撮影・画像から' },
+    { id: 'kinds', name: '明細つき・収入・先取り貯蓄・ふるさと納税' },
+    { id: 'quick', name: '手入力（金額とカテゴリ）', sub: [['tpl', 'よく使う店']] },
+    { id: 'csv', name: '明細CSVの取り込み' }],
+  year: [
+    { id: 'cal', name: '収支カレンダー' },
+    { id: 'ysum', name: '手取りの年計と貯蓄率' },
+    { id: 'flow', name: '月ごとの収支' },
+    { id: 'ratio', name: '手取りに対する割合（月別）', sub: [['needs', 'NEEDS'], ['wants', 'WANTS'], ['savings', 'SAVINGS']], all: true },
+    { id: 'ycats', name: 'カテゴリ別の年間合計' },
+    { id: 'report', name: 'レポートを書き出す' },
+    { id: 'medical', name: '医療費控除の目安' },
+    { id: 'furusato', name: 'ふるさと納税' },
+    { id: 'special', name: '特別費' },
+    { id: 'table', name: 'カテゴリ別・月別の表' }],
+  settings: [
+    { id: 'basic', name: '基本（呼び名・配分・予算）' },
+    { id: 'fixed', name: '固定費' },
+    { id: 'tpl', name: 'よく使う店・品目' },
+    { id: 'device', name: 'この端末' },
+    { id: 'look', name: '画面の表示', keep: true },
+    { id: 'cloud', name: 'クラウドで自動共有' },
+    { id: 'pair', name: '端末の追加・解除' },
+    { id: 'backup', name: 'バックアップと復元' },
+    { id: 'lock', name: 'アプリのロック' },
+    { id: 'ai', name: 'レシートの読み取り' },
+    { id: 'import', name: 'カード・銀行の明細を取り込む' },
+    { id: 'report', name: 'レポートを書き出す' },
+    { id: 'csv', name: 'CSVで書き出す' },
+    { id: 'wipe', name: 'データの削除' }],
+};
+const arrOf = v => Array.isArray(v) ? v : [];
+const viewOf = tab => { const v = local.view && typeof local.view === 'object' ? local.view[tab] : null; return v && typeof v === 'object' ? v : {}; };
+function putView(tab, v) {   // v が null なら初めの形に戻す
+  const all = { ...(local.view && typeof local.view === 'object' ? local.view : {}) };
+  if (v) all[tab] = v; else delete all[tab];
+  if (Object.keys(all).length) local.view = all; else delete local.view;
+  saveLocal();
+}
+// 保存した並びに、知らない項目（あとの版で増えたもの）を足し、なくなった項目を外す
+function mergeOrder(saved, base) {
+  const out = [...new Set(arrOf(saved))].filter(id => base.includes(id));
+  if (!out.length) return base.slice();
+  base.forEach((id, i) => { if (!out.includes(id)) out.splice(i ? out.indexOf(base[i - 1]) + 1 : 0, 0, id); });
+  return out;
+}
+function layoutOf(tab) {
+  const S = SECTIONS[tab], v = viewOf(tab), base = S.map(x => x.id), order = mergeOrder(v.order, base);
+  const off = new Set(arrOf(v.off).filter(k => S.some(x => (x.id === k && !x.keep) || (x.sub || []).some(([c]) => x.id + '.' + c === k))));
+  return { order, off, custom: order.join() !== base.join() || off.size > 0, sub: (id, c) => off.has(id) || !off.has(id + '.' + c) };   // 項目ごと隠しているときは、中は全部そろえておく
+}
+function saveLayout(tab, order, off) {
+  const base = SECTIONS[tab].map(x => x.id), v = {};
+  if (order.join() !== base.join()) v.order = order;
+  if (off.size) v.off = [...off];
+  putView(tab, v.order || v.off ? v : null);
+}
+let hidOpen = '';   // 「隠している項目を見る」を開いているタブ
+// 項目を、この端末の並びで組み立てる。force：隠していても出す　gap：初めの並びのとき、その項目のすぐ後ろに付けるもの　head：項目の前に付ける見出し
+function laid(tab, html, { force = {}, gap = {}, head = () => '' } = {}) {
+  const L = layoutOf(tab), S = SECTIONS[tab], one = (id, body) => L.custom ? `<div class="sec">${body}</div>` : body;
+  const has = L.order.filter(id => html[id]), vis = has.filter(id => !L.off.has(id) || force[id]), hid = has.filter(id => !vis.includes(id));
+  const draw = (ids, lead) => ids.map((id, i) => head(id, ids[i - 1], lead && !i) + one(id, html[id]) + (gap[id] || '')).join('\n    ');
+  const names = hid.map(id => S.find(x => x.id === id).name);
+  return `${draw(vis, true)}
+    <div class="lay">${hid.length ? `<details class="hid" data-hid="${tab}"${hidOpen === tab ? ' open' : ''}><summary>隠している項目を見る（${esc(names.length > 2 ? `${names.slice(0, 2).join('・')} など${names.length}つ` : names.join('・'))}）</summary>${draw(hid, !vis.length)}</details>` : ''}
+      <button type="button" class="ghost" data-lay="${tab}">この画面の表示を変える</button></div>`;
+}
+document.addEventListener('toggle', e => {
+  const d = e.target; if (!d.matches || !d.matches('details.hid')) return;
+  if (d.open) { hidOpen = d.dataset.hid; fitCal(); yearTableEnd(); } else if (hidOpen === d.dataset.hid && d.isConnected) hidOpen = '';
+}, true);
+
+/* ---------- 画面の表示を変える ---------- */
+if (!$('#v-custom')) $('#v-edit').insertAdjacentHTML('beforebegin', '<section class="view" id="v-custom" hidden></section>');   // 更新の途中で前の版の index.html と組み合わさっても動くように
+let custTab = 'home';
+document.addEventListener('click', e => { const b = e.target.closest('[data-lay]'); if (b) { custTab = b.dataset.lay; go('custom'); } });
+const lookSync = () => { const c = $('#s-look'); if (c) c.outerHTML = lookPanel(); if (!$('#v-custom').hidden) renderCustom(); };   // 設定の入力途中を消さないよう、この欄だけ描き直す
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-act=look-reset]')) return;
+  const keep = local.view, put = v => { if (v) local.view = v; else delete local.view; saveLocal(); applyTabs(); if (location.hash === '#custom') renderCustom(); else rerender(); };
+  put(null); toast('すべて初めの形に戻しました', { label: '元に戻す', run: () => put(keep) });
+});
+const tabOrder = () => mergeOrder(viewOf('tabs').order, TAB_IDS);
+const lookPanel = () => `<div class="panel" id="s-look"><h2>画面の表示</h2>
+    <p class="sub"><b>下のタブの順番：</b>タブを長押しすると持ち上がります。そのまま左右に動かして離すと決まります。</p>
+    <p class="sub"><b>画面の中の項目：</b>順番を変えたり、使わない項目を隠したりできます。どちらも変わるのはこの端末だけで、相手の画面は変わりません。</p>
+    <button type="button" class="wide" data-lay="home">画面の中の項目を変える</button>
+    ${local.view ? '<button type="button" class="ghost wide" style="margin-top:8px" data-act="look-reset">すべて初めの形に戻す</button>' : ''}</div>`;
+function renderCustom() {
+  const L = layoutOf(custTab), S = SECTIONS[custTab], n = L.order.length;
+  const row = (id, i) => {
+    const x = S.find(v => v.id === id), on = !L.off.has(id);
+    return `<li class="cu${on ? '' : ' off'}" data-key="${id}"><span class="cu-n"><i aria-hidden="true"></i><span><b>${esc(x.name)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span></span>
+      <button type="button" class="cu-m" data-mv="-1" aria-label="${esc(x.name)}を上へ"${i ? '' : ' disabled'}>↑</button><button type="button" class="cu-m" data-mv="1" aria-label="${esc(x.name)}を下へ"${i < n - 1 ? '' : ' disabled'}>↓</button>
+      ${x.keep ? '<span class="cu-k">いつも<br>出す</span>' : `<button type="button" class="cu-s" role="switch" aria-checked="${on}" data-on="${id}" aria-label="${esc(x.name)}を出す"><i></i></button>`}
+      ${x.sub && on ? `<div class="cu-sub" role="group" aria-label="${esc(x.name)}の中">${x.sub.map(([c, l]) => { const o = L.sub(id, c); return `<button type="button" aria-pressed="${o}" data-on="${id}.${c}">${o ? '✓ ' : ''}${esc(l)}</button>`; }).join('')}</div>` : ''}</li>`;
+  };
+  $('#v-custom').innerHTML = `<div class="top"><h1>画面の表示を変える</h1><button type="button" class="primary" data-act="done">完了</button></div>
+    ${seg('cu', custTab, tabOrder().map(t => [t, TAB_NAME[t]]))}
+    <p class="sub" style="margin:10px 0">項目を長押しして上下に動かすと、順番が変わります。右のスイッチを切ると隠れます（画面の一番下から、いつでも見られます）。変わるのはこの端末だけです。</p>
+    <ul class="cus" id="cu-list">${L.order.map(row).join('')}</ul>
+    <div class="actions"><button type="button" data-act="reset"${L.custom ? '' : ' disabled'}>${esc(TAB_NAME[custTab])}を初めの形に戻す</button><button type="button" class="primary" data-act="done">完了</button></div>`;
+}
+function custSave(order, off, focus) {
+  saveLayout(custTab, order, off); const y = window.scrollY; renderCustom(); window.scrollTo(0, y);
+  if (focus) { const [id, sel] = focus, el = $(`#cu-list [data-key="${id}"] ${sel}`); (el && !el.disabled ? el : $(`#cu-list [data-key="${id}"] .cu-m:not(:disabled)`))?.focus({ preventScroll: true }); }
+}
+$('#v-custom').addEventListener('segchange', () => { custTab = segVal($('#v-custom'), 'cu'); renderCustom(); show('custom'); });
+$('#v-custom').addEventListener('click', e => {
+  const L = layoutOf(custTab), mv = e.target.closest('[data-mv]'), sw = e.target.closest('[data-on]'), a = e.target.closest('[data-act]')?.dataset.act;
+  if (a === 'done') return go(custTab);
+  if (a === 'reset') {
+    const keep = viewOf(custTab), t = custTab; putView(t, null); renderCustom();
+    return toast(`${TAB_NAME[t]}を初めの形に戻しました`, { label: '元に戻す', run: () => { putView(t, keep); if (location.hash === '#custom') renderCustom(); else route(); } });
+  }
+  if (mv) {
+    const id = mv.closest('[data-key]').dataset.key, i = L.order.indexOf(id), j = i + +mv.dataset.mv; if (j < 0 || j >= L.order.length) return;
+    L.order.splice(i, 1); L.order.splice(j, 0, id);
+    return custSave(L.order, L.off, [id, `[data-mv="${mv.dataset.mv}"]`]);
+  }
+  if (sw) {
+    const k = sw.dataset.on, [id, c] = k.split('.'), x = SECTIONS[custTab].find(v => v.id === id);
+    if (L.off.has(k)) L.off.delete(k); else L.off.add(k);
+    if (c && x.all && x.sub.every(([v]) => L.off.has(id + '.' + v))) { x.sub.forEach(([v]) => L.off.delete(id + '.' + v)); L.off.add(id); }   // 中を全部隠したら、項目ごと隠す
+    custSave(L.order, L.off, [id, c && !L.off.has(id) ? `[data-on="${k}"]` : `[data-on="${id}"]`]);
+  }
+});
+
+/* ---------- 長押しで並べ替え（下のタブ・項目の一覧） ----------
+   0.5秒動かさずに押し続けると持ち上がる。その前に10pxより動いたら、ふつうのスクロールやタップとして扱う。
+   持ち上げている間だけスクロールを止め、離すと決まる。離したあとのタップは無視する。
+   動かすのは「まわりの項目」のほう（押している項目を付け外しすると、iPhoneで指の動きが届かなくなることがある）。 */
+const LONG_MS = 500;
+// 文字を大きくする設定（body の zoom）では、枠の位置と指の位置の単位がブラウザによって違うので、画面の幅いっぱいのタブでそろえる
+const zoomK = () => { const w = $('nav.tabs').getBoundingClientRect().width; return w ? document.documentElement.clientWidth / w : 1; };
+// host はずっと画面にある入れ物、sel はその中で描き直される一覧（なければ host の中を直接並べ替える）
+function sortable(host, sel, axis, { lift = '', onMove = () => {}, onDrop }) {
+  let press = null, drag = null, timer = 0, raf = 0;
+  const box = () => sel ? $(sel, host) : host, items = () => [...box().children].filter(x => x.dataset.key), keys = () => items().map(x => x.dataset.key);
+  const clear = () => { clearTimeout(timer); press = null; };
+  const place = () => {
+    const k = zoomK(), p = axis === 'x' ? drag.x : drag.y, at = (el, f) => { const r = el.getBoundingClientRect(); return k * (axis === 'x' ? r.left + r.width * f : r.top + r.height * f); };   // となりの枠に4割入ったら入れ替える
+    let o, moved = false;
+    while ((o = drag.it.previousElementSibling) && p < at(o, .6)) { drag.it.after(o); moved = true; }
+    if (!moved) while ((o = drag.it.nextElementSibling) && p > at(o, .4)) { drag.it.before(o); moved = true; }
+    if (moved) onMove();
+  };
+  const scroll = () => {   // 長い一覧は、画面の端へ持っていくと送られる
+    if (!drag) return;
+    const top = 90, bottom = innerHeight - $('nav.tabs').getBoundingClientRect().height * zoomK() - 60, d = drag.y < top && drag.y < drag.y0 - 8 ? drag.y - top : drag.y > bottom && drag.y > drag.y0 + 8 ? drag.y - bottom : 0;
+    if (d) { window.scrollBy(0, Math.max(-14, Math.min(14, d / 5))); place(); }
+    raf = requestAnimationFrame(scroll);
+  };
+  const end = cancel => {
+    if (!drag) return clear();
+    const d = drag, after = keys(); drag = null; clear(); cancelAnimationFrame(raf); d.it.classList.remove('lifted'); document.documentElement.classList.remove('sorting');
+    const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; window.addEventListener('click', stop, true); setTimeout(() => window.removeEventListener('click', stop, true), 350);
+    if (cancel) { d.before.forEach(k => box().append(items().find(x => x.dataset.key === k))); onMove(); }
+    onDrop(cancel ? d.before : after, d.before);
+  };
+  host.addEventListener('pointerdown', e => {
+    if (e.button > 0 || !e.isPrimary || drag) return;
+    const it = e.target.closest('[data-key]'), inner = e.target.closest('button');
+    if (!it || it.parentElement !== box() || (inner && inner !== it)) return;   // 項目の中のボタンは、ふつうに押せるように
+    clear(); press = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    timer = setTimeout(() => {
+      if (!press) return;
+      drag = { it, x: press.x, y: press.y, y0: press.y, before: keys() };
+      it.classList.add('lifted'); document.documentElement.classList.add('sorting');
+      try { it.setPointerCapture(press.id); } catch (err) {}
+      try { getSelection().removeAllRanges(); navigator.vibrate && navigator.vibrate(12); } catch (err) {}
+      if (lift) toast(lift);
+      if (axis === 'y') raf = requestAnimationFrame(scroll);
+    }, LONG_MS);
+  });
+  window.addEventListener('pointermove', e => {
+    if (!press || e.pointerId !== press.id) return;
+    if (!drag) { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) clear(); return; }
+    drag.x = e.clientX; drag.y = e.clientY; place();
+  });
+  window.addEventListener('pointerup', e => { if (press && e.pointerId === press.id) end(false); });
+  window.addEventListener('pointercancel', e => { if (press && e.pointerId === press.id) end(true); });
+  window.addEventListener('blur', () => end(true));
+  host.addEventListener('contextmenu', e => { const inner = e.target.closest('[data-key]'); if (inner) e.preventDefault(); });
+  host.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
+}
+const tabCols = () => { const n = $('nav.tabs'); n.style.gridTemplateColumns = $$('[data-tab]', n).map(b => TAB_W[b.dataset.tab] + 'fr').join(' '); };
+function applyTabs() { const n = $('nav.tabs'); tabOrder().forEach(t => n.append($(`[data-tab="${t}"]`, n))); tabCols(); }
+function setTabs(order) { putView('tabs', order.join() === TAB_IDS.join() ? null : { order }); applyTabs(); lookSync(); }
+// タブはリンクのままだと、iPhoneの長押しでリンクの下見やリンクのドラッグが始まるので、ボタンとして扱う（押したときの動きは「編集画面」の下にある）
+$$('nav.tabs a').forEach(a => { a.dataset.key = a.dataset.tab; a.removeAttribute('href'); a.setAttribute('role', 'button'); a.tabIndex = 0; });
+$('nav.tabs').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.tab) { e.preventDefault(); e.target.click(); } });
+sortable($('nav.tabs'), '', 'x', {
+  lift: '左右に動かして、離すと決まります', onMove: tabCols,
+  onDrop: (after, before) => {
+    if (after.join() === before.join()) return toast('タブの並びは変わっていません', null, 1500);
+    setTabs(after); toast('タブの並びを変えました', { label: '元に戻す', run: () => { setTabs(before); toast('元に戻しました', null, 1500); } }, 1500);
+  },
+});
+sortable($('#v-custom'), '#cu-list', 'y', { onDrop: after => custSave(after, layoutOf(custTab).off) });
 
 /* ======================= ホーム ======================= */
 function envelope(b, s) {
@@ -160,7 +390,7 @@ function donut(slices, center, sub, label) {
 function legend(slices, base) {
   return `<ul class="lg">${slices.map(x => `<li><i style="background:${x.c}"${x.empty ? ' class="dn-empty"' : ''}></i><span class="lg-n">${esc(x.n)}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><span class="lg-v"><b class="amt">${yen(x.v)}</b><small class="num">${base > 0 ? Math.round(x.v / base * 100) + '%' : ''}</small></span></li>`).join('')}</ul>`;
 }
-function monthCharts(s, embedded = false) {
+function monthCharts(s, embedded = false, on = () => true) {
   const r = st.settings().ratios, B = C.BUCKETS;
   const out = s.spend + s.saved, inc = s.takeHome, special = s.used.special;
   if (!inc && !out && !special) return embedded ? '' : `<div class="panel"><h2>${monthLabel(s.ym)}の収支</h2><p class="empty" style="padding:12px 0">収入や支出を記録すると、ここに円グラフが出ます</p></div>`;
@@ -199,7 +429,10 @@ function monthCharts(s, embedded = false) {
   const catTot = cats.reduce((a, x) => a + x.v, 0);
   const chart2 = catTot ? `<div class="chart"><h3>支出のカテゴリ別</h3><div class="chart-b">${donut(top, yen(catTot), '支出の合計', `支出のカテゴリ別：${top.map(x => `${x.n} ${yen(x.v)}`).join('、')}`)}${legend(top, catTot)}</div>
     <p class="sub">％は支出の合計（特別費を含む）に対する割合です</p></div>` : '';
-  if (embedded) return `<div class="charts emb">${bars}<div class="charts-g">${chart1}${chart2}</div></div>`;
+  if (embedded) {   // ホームでは、図ごとに出す・隠すを選べる
+    const g = (on('use') ? chart1 : '') + (on('cats') ? chart2 : '');
+    return on('bars') || g ? `<div class="charts emb">${on('bars') ? bars : ''}${g ? `<div class="charts-g">${g}</div>` : ''}</div>` : '';
+  }
   return `<div class="panel charts"><h2>${monthLabel(s.ym)}の収支</h2>${bars}<div class="charts-g">${chart1}${chart2}</div></div>`;
 }
 const syncNeedsYou = () => !cloudOn() || ['fail', 'offline'].includes((local.cloudState || {}).state) || conflictCount() > 0;
@@ -209,37 +442,43 @@ function renderHome() {
   const y = C.yearStats(st, month.slice(0, 4), today());
   const sp = y.special, spRemain = sp.budget - sp.spent;
   const recent = sortTx(st.all().filter(r => ['expense', 'income', 'saving', 'furusato'].includes(r.kind) && C.ymOf(r.date) === month)).slice(0, 5);
+  const L = layoutOf('home'), need = syncNeedsYou();
+  const uncat = s.uncatCount ? `<div class="banner red">未分類の支出が ${s.uncatCount} 件（${yen(s.uncat)}）あります。分類しないと5:2:3の判定がずれます。<br><button data-act="uncat">分類する</button></div>` : '';
+  const uncatTop = L.order.filter(id => !L.off.has(id))[0] !== 'sum';   // 金額の欄が一番上にないときは、お知らせを上に出す
+  const envs = ['needs', 'wants', 'savings'].filter(b => L.sub('envs', b));
   $('#v-home').innerHTML = `
     <div class="top"><h1>${closed ? '🔒 ' : ''}2人の家計簿</h1>${monthNav(monthLabel(month), 'month')}</div>
     ${closed ? `<div class="lock">この月は締め済みです。記録は見るだけで、変更できません。</div>` : ''}
     ${a2hsBanner()}
-    ${syncNeedsYou() ? syncCard() : ''}
-    <div class="panel summary">
+    ${need ? syncCard() : ''}
+    ${uncatTop ? uncat : ''}
+    ${laid('home', {
+      sum: `<div class="panel summary">
       ${s.takeHome ? `<div class="row"><span class="label">今月まだ使える額（手取り − 先取り貯蓄 − 支出）</span>${!closed ? `<button class="ghost" style="min-height:36px;font-size:14px" data-act="income">＋収入</button>` : ''}</div>
       <div class="big num${s.remaining < 0 ? ' neg' : ''}">${yen(s.remaining)}</div>
 `
       : `<div class="row"><span class="label">手取り（${esc(set.names.a)}＋${esc(set.names.b)}）</span>${!closed ? `<button class="ghost" style="min-height:36px;font-size:14px" data-act="income">＋収入</button>` : ''}</div>
       <div class="big num">${yen(s.takeHome)}</div>`}
-      ${monthCharts(s, true)}
-      <div class="sub num" style="margin-top:6px">手取りの内訳：${esc(set.names.a)} ${yen(s.byPerson.a)} ／ ${esc(set.names.b)} ${yen(s.byPerson.b)}${s.allowance ? ` ／ 扶養手当 ${yen(s.allowance)} は手取り外（子どもの口座へ）` : ''}${s.bonus ? ` ／ ボーナス ${yen(s.bonus)} は特別費の財源` : ''}</div>
-    </div>
-    ${s.uncatCount ? `<div class="banner red">未分類の支出が ${s.uncatCount} 件（${yen(s.uncat)}）あります。分類しないと5:2:3の判定がずれます。<br><button data-act="uncat">分類する</button></div>` : ''}
-    <div class="quick slim">
+      ${monthCharts(s, true, id => L.sub('sum', id))}
+      ${L.sub('sum', 'who') ? `<div class="sub num" style="margin-top:6px">手取りの内訳：${esc(set.names.a)} ${yen(s.byPerson.a)} ／ ${esc(set.names.b)} ${yen(s.byPerson.b)}${s.allowance ? ` ／ 扶養手当 ${yen(s.allowance)} は手取り外（子どもの口座へ）` : ''}${s.bonus ? ` ／ ボーナス ${yen(s.bonus)} は特別費の財源` : ''}</div>` : ''}
+    </div>`,
+      quick: `<div class="quick slim">
       <label class="qbtn cam" for="h-cam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>レシートを撮る</span><input type="file" id="h-cam" accept="image/*" capture="environment"></label>
       <a class="qbtn" href="#input"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/></svg><span>金額を入れる</span></a>
-    </div>
-    ${planLink()}
-    <div class="envs">${envelope('needs', s)}${envelope('wants', s)}${envelope('savings', s)}</div>
-    <div class="panel env" style="--c:var(--special)">
+    </div>`,
+      plan: planLink(),
+      envs: `<div class="envs"${envs.length < 3 ? ` style="--n:${envs.length}"` : ''}>${envs.map(b => envelope(b, s)).join('')}</div>`,
+      special: `<div class="panel env" style="--c:var(--special)">
       <div class="head"><span><b>特別費</b><span class="label">${month.slice(0, 4)}年・5:2:3の枠外</span></span><span class="label">年間予算 <span class="num">${sp.budget ? yen(sp.budget) : '未設定'}</span></span></div>
       <div class="fig"><span class="label">今年使った額（今月 ${yen(s.used.special)}）</span><span class="amt">${yen(sp.spent)}</span></div>
       ${sp.budget ? `<div class="meter"><i class="${sp.spent > sp.budget ? 'over' : ''}" style="width:${Math.min(100, sp.spent / sp.budget * 100).toFixed(1)}%"></i></div>
       <div class="msg ${spRemain < 0 ? 'over' : ''}">${spRemain >= 0 ? `残り ${yen(spRemain)}` : `予算を ${yen(-spRemain)} 超えています`}${sp.bonus ? `／ボーナスから ${yen(sp.bonus)} を財源に` : ''}</div>` : `<div class="msg">設定画面で年間予算を入れると、残りが表示されます</div>`}
-    </div>
-    ${syncNeedsYou() ? '' : syncCard()}
-    <div class="panel" style="padding:0;overflow:hidden"><div class="row" style="padding:12px 16px 4px"><h2>この月の記録</h2><a class="btn ghost" style="min-height:36px;font-size:14px;border:0" href="#list">すべて見る</a></div>
-      ${recent.length ? recent.map(txRow).join('') : '<div class="empty">「記録」からレシートを撮るか、金額を入れてください</div>'}</div>
-    <div class="actions">${closed ? `<button class="wide" data-act="reopen">締めを解除する</button>` : `<button class="wide" data-act="close">${monthLabel(month)}を締める（編集をロック）</button>`}</div>`;
+    </div>`,
+      sync: need ? '' : syncCard(),
+      recent: `<div class="panel" style="padding:0;overflow:hidden"><div class="row" style="padding:12px 16px 4px"><h2>この月の記録</h2><a class="btn ghost" style="min-height:36px;font-size:14px;border:0" href="#list">すべて見る</a></div>
+      ${recent.length ? recent.map(txRow).join('') : '<div class="empty">「記録」からレシートを撮るか、金額を入れてください</div>'}</div>`,
+      close: `<div class="actions">${closed ? `<button class="wide" data-act="reopen">締めを解除する</button>` : `<button class="wide" data-act="close">${monthLabel(month)}を締める（編集をロック）</button>`}</div>`,
+    }, { gap: { sum: uncatTop ? '' : uncat } })}`;
 }
 $('#v-home').addEventListener('change', e => { if (e.target.id === 'h-cam') { const f = e.target.files[0]; e.target.value = ''; if (f) startReceipt(f); } });
 $('#v-home').addEventListener('click', async e => {
@@ -311,11 +550,13 @@ function renderList() {
   }
   const sumOut = arr.filter(r => r.kind === 'expense' || r.kind === 'furusato').reduce((a, r) => a + (Number(r.total ?? r.amount) || 0), 0);
   $('#v-list').innerHTML = `<div class="top"><h1>${st.isClosed(month) ? '🔒 ' : ''}記録の一覧</h1>${monthNav(monthLabel(month), 'month')}</div>
-    ${seg('lf', listFilter, F)}
-    <div style="height:8px"></div>${seg('lp', listPayer, [['all', '全員'], ...payerOpts()])}
-    <p class="sub num">${arr.length}件・支出の合計 ${yen(sumOut)}</p>
-    ${settleSummary(month)}
-    <div class="listwrap" id="l-list">${html || '<div class="empty">記録はありません</div>'}</div>`;
+    ${laid('list', {
+      kind: seg('lf', listFilter, F),
+      payer: seg('lp', listPayer, [['all', '全員'], ...payerOpts()]),
+      sum: `<p class="sub num">${arr.length}件・支出の合計 ${yen(sumOut)}</p>`,
+      settle: settleSummary(month),
+      list: `<div class="listwrap" id="l-list">${html || '<div class="empty">記録はありません</div>'}</div>`,
+    }, { force: { kind: listFilter !== 'all', payer: listPayer !== 'all' }, gap: layoutOf('list').custom ? {} : { kind: '<div style="height:8px"></div>' } })}`;
 }
 function settleSummary(ym) {
   const done = st.all('settle').filter(r => r.ym === ym).sort((a, b) => String(a.date).localeCompare(b.date));
@@ -343,27 +584,30 @@ function renderInput() {
   const tpls = [...st.all('tpl').sort((a, b) => (a.order || 0) - (b.order || 0)), ...suggestions()];
   const tiles = b => `<h3 style="margin-top:6px"><span class="chip" style="--c:${C.BUCKETS[b].color}">${C.BUCKETS[b].name}</span>${C.BUCKETS[b].jp}</h3>
     <div class="tiles">${C.catsOf(b).map(c => `<button class="tile${quick.cat === c ? ' sel' : ''}" style="--c:${C.BUCKETS[b].color}" data-cat="${c}">${c}</button>`).join('')}</div>`;
-  $('#v-input').innerHTML = `<div class="top"><h1>記録する</h1><div class="sub">支払い元（個人の口座なら本人）</div></div>
-    ${seg('payer', local.payer, payerOpts())}
-    <div class="shoot">
+  const L = layoutOf('input'), top = L.order[0] === 'payer', payWord = '支払い元（個人の口座なら本人）';
+  $('#v-input').innerHTML = `<div class="top"><h1>記録する</h1>${top ? `<div class="sub">${payWord}</div>` : ''}</div>
+    ${laid('input', {
+      payer: (top ? '' : `<div class="label" style="margin-bottom:4px">${payWord}</div>`) + seg('payer', local.payer, payerOpts()),
+      shoot: `<div class="shoot">
       <label class="btn primary" for="f-cam">レシートを撮影<input type="file" id="f-cam" accept="image/*" capture="environment"></label>
       <label class="btn" for="f-pick">画像から<input type="file" id="f-pick" accept="image/*"></label>
-    </div>
-    <div class="more top4">
+    </div>`,
+      kinds: `<div class="more top4">
       <button data-act="detail">明細つきで手入力</button><button data-act="income">収入</button>
       <button data-act="saving">先取り貯蓄</button><button data-act="furusato">ふるさと納税</button>
-    </div>
-    <div class="panel">
+    </div>`,
+      quick: `<div class="panel">
       <h2 style="margin-bottom:8px">手入力（金額 → カテゴリで保存）</h2>
-      ${tpls.length ? `<div class="chips" aria-label="よく使う店・品目">${tpls.map((t, i) => `<button class="${t.id ? 'pin' : ''}" data-tpl="${i}">${t.id ? '★ ' : ''}${esc(t.label || t.store)}・${esc(t.cat)}${t.amount ? ` ${yen(t.amount)}` : ''}</button>`).join('')}</div>` : ''}
+      ${tpls.length && L.sub('quick', 'tpl') ? `<div class="chips" aria-label="よく使う店・品目">${tpls.map((t, i) => `<button class="${t.id ? 'pin' : ''}" data-tpl="${i}">${t.id ? '★ ' : ''}${esc(t.label || t.store)}・${esc(t.cat)}${t.amount ? ` ${yen(t.amount)}` : ''}</button>`).join('')}</div>` : ''}
       <div class="amountbox"><input class="n amtin yen" id="q-amt" inputmode="numeric" placeholder="¥0" autocomplete="off" aria-label="金額"><input type="date" id="q-date" value="${today()}" aria-label="日付" style="width:9.5em"></div>
       <input id="q-store" placeholder="店名・メモ（任意）" autocomplete="off" style="margin-top:8px" value="${esc(quick.store)}">
       <p class="err" id="q-err"></p>
       ${tiles('needs')}${tiles('wants')}${tiles('special')}
-    </div>
-    <div class="more">
+    </div>`,
+      csv: `<div class="more">
       <button data-act="import" style="grid-column:1/-1">カード・銀行の明細CSVを取り込む</button>
-    </div>`;
+    </div>`,
+    })}`;
   renderInput.tpls = tpls;
 }
 function quickSave(amount, cat, store, date) {
@@ -515,34 +759,39 @@ function renderYear() {
   const th = y.months.map(m => m.takeHome);
   const med = y.medical, onestop = y.furusato.filter(r => r.onestop).length;
   const cities = new Set(y.furusato.map(r => r.city)).size;
-  $('#v-year').innerHTML = `<div class="top"><h1>${st.isClosed(month) ? '🔒 ' : ''}収支カレンダー</h1>${monthNav(monthLabel(month), 'month')}</div>
-    <div class="panel cal" id="y-cal">${calendarHtml()}</div>
-    <div class="top" style="margin-top:20px"><h2 style="font-size:21px">年間の推移</h2>${monthNav(year + '年', 'year')}</div>
-    <div class="panel"><div class="grid2"><div><span class="label">手取りの年計</span><div class="amt" style="font-size:22px;font-weight:700">${yen(y.takeHome)}</div></div>
+  // 見出しと月・年の切り替えは、カレンダーと年間の項目のかたまりごとに出す（並べ替えても、どの月・年を見ているか分かるように）
+  const L = layoutOf('year');
+  const heads = { cal: first => first ? `<div class="top"><h1>${st.isClosed(month) ? '🔒 ' : ''}収支カレンダー</h1>${monthNav(monthLabel(month), 'month')}</div>` : `<div class="top" style="margin-top:20px"><h2 style="font-size:21px">${st.isClosed(month) ? '🔒 ' : ''}収支カレンダー</h2>${monthNav(monthLabel(month), 'month')}</div>`,
+    year: first => first ? `<div class="top"><h1>年間の推移</h1>${monthNav(year + '年', 'year')}</div>` : `<div class="top" style="margin-top:20px"><h2 style="font-size:21px">年間の推移</h2>${monthNav(year + '年', 'year')}</div>` };
+  $('#v-year').innerHTML = laid('year', {
+    cal: `<div class="panel cal" id="y-cal">${calendarHtml()}</div>`,
+    ysum: `<div class="panel"><div class="grid2"><div><span class="label">手取りの年計</span><div class="amt" style="font-size:22px;font-weight:700">${yen(y.takeHome)}</div></div>
       <div><span class="label">貯蓄率（目標 ${set.ratios.savings}%）</span><div class="amt ${y.takeHome && y.savingRate * 100 < set.ratios.savings ? 'neg' : ''}" style="font-size:22px;font-weight:700">${y.takeHome ? (y.savingRate * 100).toFixed(1) + '%' : '—'}</div></div></div>${yearSplit(y, set)}</div>
-    ${(() => { const miss = y.months.filter(m => !m.takeHome && m.spend > 0).map(m => +m.ym.slice(5)); return miss.length ? `<p class="note warn">手取り（給与）が未入力の月があります（${miss.map(n => n + '月').join('・')}）。割合のグラフは手取りをもとに計算するので、収入を記録すると表示されます。</p>` : ''; })()}
-    ${yearFlow(y)}
-    ${mini('needs')}${mini('wants')}${mini('savings')}
-    ${yearCats(y)}
-    ${reportPanel(year, year === nowYm().slice(0, 4) ? nowYm() : year + '-12')}
-    <div class="panel"><h2>医療費控除の目安</h2>
+    ${(() => { const miss = y.months.filter(m => !m.takeHome && m.spend > 0).map(m => +m.ym.slice(5)); return miss.length ? `<p class="note warn">手取り（給与）が未入力の月があります（${miss.map(n => n + '月').join('・')}）。割合のグラフは手取りをもとに計算するので、収入を記録すると表示されます。</p>` : ''; })()}`,
+    flow: yearFlow(y),
+    ratio: ['needs', 'wants', 'savings'].filter(b => L.sub('ratio', b)).map(mini).join(''),
+    ycats: yearCats(y),
+    report: reportPanel(year, year === nowYm().slice(0, 4) ? nowYm() : year + '-12'),
+    medical: `<div class="panel"><h2>医療費控除の目安</h2>
       <div class="row" style="margin-top:6px"><span>${year}年の医療費</span><b class="amt" style="font-size:22px">${yen(med)}</b></div>
       <div class="meter" style="--c:var(--needs)"><i style="width:${Math.min(100, med / 1000).toFixed(1)}%;background:var(--needs)"></i></div>
       <p class="msg">${med >= 100000 ? `10万円を ${yen(med - 100000)} 超えています。医療費控除の対象になる可能性があります。` : `10万円まで あと ${yen(100000 - med)}`}</p>
-      <p class="sub">総所得が200万円未満の人は「所得の5%」が基準です。保険金などで補てんされた額は差し引きます。最終判断は確定申告の手引きで確認してください。</p></div>
-    <div class="panel"><h2>ふるさと納税</h2>
+      <p class="sub">総所得が200万円未満の人は「所得の5%」が基準です。保険金などで補てんされた額は差し引きます。最終判断は確定申告の手引きで確認してください。</p></div>`,
+    furusato: `<div class="panel"><h2>ふるさと納税</h2>
       <div class="row" style="margin-top:6px"><span>${year}年の寄付 ${y.furusato.length}件・${cities}自治体</span><b class="amt" style="font-size:22px">${yen(y.furusatoTotal)}</b></div>
       ${y.furusato.length ? `<div class="listwrap" style="margin-top:8px">${y.furusato.map(txRow).join('')}</div>` : ''}
       <div class="dots" role="img" aria-label="寄付先 ${cities}自治体（ワンストップ特例は5自治体まで）">${Array.from({ length: Math.max(5, cities) }, (_, i) => `<i class="${i < cities ? (cities > 5 ? 'on over' : 'on') : ''}"></i>`).join('')}<span class="sub">寄付先 ${cities}／5自治体（ワンストップ特例の上限）</span></div>
       <p class="sub">ワンストップ特例の申請：${onestop}件。${cities > 5 ? '寄付先が6自治体以上なので、ワンストップ特例は使えず確定申告が必要です。' : 'ワンストップ特例は寄付先5自治体以内が条件です。'}</p>
-      <button data-act="furusato" class="wide">＋ ふるさと納税を記録</button></div>
-    <div class="panel"><h2>特別費</h2><p class="num">年間予算 ${y.special.budget ? yen(y.special.budget) : '未設定'} ／ 使った額 ${yen(y.special.spent)} ／ ボーナスからの財源 ${yen(y.special.bonus)}</p></div>
-    <div class="panel"><h2 style="margin-bottom:8px">カテゴリ別・月別（円）</h2>
+      <button data-act="furusato" class="wide">＋ ふるさと納税を記録</button></div>`,
+    special: `<div class="panel"><h2>特別費</h2><p class="num">年間予算 ${y.special.budget ? yen(y.special.budget) : '未設定'} ／ 使った額 ${yen(y.special.spent)} ／ ボーナスからの財源 ${yen(y.special.bonus)}</p></div>`,
+    table: `<div class="panel"><h2 style="margin-bottom:8px">カテゴリ別・月別（円）</h2>
       <div class="scroll"><table><thead><tr><th>カテゴリ</th>${y.months.map((_, i) => `<th>${i + 1}月</th>`).join('')}<th>年計</th></tr></thead>
-      <tbody><tr><td>手取り</td>${th.map(x => `<td>${x ? nf.format(x) : ''}</td>`).join('')}<td><b>${nf.format(y.takeHome)}</b></td></tr>${rows.join('')}</tbody></table></div></div>`;
+      <tbody><tr><td>手取り</td>${th.map(x => `<td>${x ? nf.format(x) : ''}</td>`).join('')}<td><b>${nf.format(y.takeHome)}</b></td></tr>${rows.join('')}</tbody></table></div></div>`,
+  }, { head: (id, prev, first) => { const g = id === 'cal' ? 'cal' : 'year'; return prev && (prev === 'cal' ? 'cal' : 'year') === g ? '' : heads[g](first); } });
   requestAnimationFrame(fitCal);
-  const sc = $('#v-year .scroll'); if (sc) requestAnimationFrame(() => { sc.scrollLeft = sc.scrollWidth; });
+  requestAnimationFrame(yearTableEnd);
 }
+const yearTableEnd = () => { const sc = $('#v-year .scroll'); if (sc) sc.scrollLeft = sc.scrollWidth; };
 $('#v-year').addEventListener('click', e => {
   if (e.target.closest('[data-act=furusato]')) return openFurusato(null, { date: today() });
   const d = e.target.closest('[data-day]'); if (!d) return;
@@ -641,22 +890,23 @@ function renderSettings() {
   const fixed = st.all('fixed').sort((a, b) => (a.day || 0) - (b.day || 0));
   const tpls = st.all('tpl');
   $('#v-settings').innerHTML = `<div class="top"><h1>設定</h1></div>
-  <form class="panel" id="s-basic" novalidate><h2 style="margin-bottom:10px">基本</h2>
+  ${laid('settings', {
+    basic: `<form class="panel" id="s-basic" novalidate><h2 style="margin-bottom:10px">基本</h2>
     <div class="grid2"><label class="field"><span class="label">夫の呼び名</span><input id="s-na" value="${esc(s.names.a)}"></label><label class="field"><span class="label">妻の呼び名</span><input id="s-nb" value="${esc(s.names.b)}"></label></div>
     <span class="label">手取りの配分（合計100%）</span>
     <div class="grid3"><label class="field"><span class="label">NEEDS %</span><input class="n" id="s-rn" inputmode="numeric" value="${s.ratios.needs}"></label>
       <label class="field"><span class="label">WANTS %</span><input class="n" id="s-rw" inputmode="numeric" value="${s.ratios.wants}"></label>
       <label class="field"><span class="label">SAVINGS %</span><input class="n" id="s-rs" inputmode="numeric" value="${s.ratios.savings}"></label></div>
     <label class="field"><span class="label">${y}年の特別費 年間予算（円）</span><input class="n" id="s-sp" inputmode="numeric" value="${s.specialBudget[y] || ''}" placeholder="例：300000"></label>
-    <p class="err" id="s-err"></p><button class="primary wide" type="submit">保存</button></form>
-  <div class="panel"><div class="row"><h2>固定費（毎月自動で計上）</h2><button data-act="addfixed">＋ 追加</button></div>
+    <p class="err" id="s-err"></p><button class="primary wide" type="submit">保存</button></form>`,
+    fixed: `<div class="panel"><div class="row"><h2>固定費（毎月自動で計上）</h2><button data-act="addfixed">＋ 追加</button></div>
     <p class="sub">金額を変えると、まだ計上していない月から反映されます。計上済みの月は一覧から直接直せます。</p>
-    <div class="flist">${fixed.length ? fixed.map(f => `<button class="tx" data-fixed="${esc(f.id)}"><span class="t">${f.active ? '' : '（停止中）'}${esc(f.name)}</span><span class="m"><span class="chip" style="--c:${catColor(f.cat)}">${esc(f.cat)}</span>${esc(FREQ[f.freq] || '毎月')}・${f.day || 1}日・${esc(pname(f.payer))}</span><span class="amt">${f.amount ? yen(f.amount) : '未設定'}</span></button>`).join('') : '<div class="empty">家賃・保険・ネット・携帯・お小遣いなどを登録してください</div>'}</div></div>
-  <div class="panel"><h2>よく使う店・品目（テンプレート）</h2>
+    <div class="flist">${fixed.length ? fixed.map(f => `<button class="tx" data-fixed="${esc(f.id)}"><span class="t">${f.active ? '' : '（停止中）'}${esc(f.name)}</span><span class="m"><span class="chip" style="--c:${catColor(f.cat)}">${esc(f.cat)}</span>${esc(FREQ[f.freq] || '毎月')}・${f.day || 1}日・${esc(pname(f.payer))}</span><span class="amt">${f.amount ? yen(f.amount) : '未設定'}</span></button>`).join('') : '<div class="empty">家賃・保険・ネット・携帯・お小遣いなどを登録してください</div>'}</div></div>`,
+    tpl: `<div class="panel"><h2>よく使う店・品目（テンプレート）</h2>
     <p class="sub">支出の詳細画面の「テンプレートに登録」で追加できます。よく使う組み合わせは自動でも候補に出ます。</p>
-    ${tpls.length ? tpls.map(t => `<div class="row" style="border-bottom:1px solid var(--line);padding:6px 0"><span>★ ${esc(t.label || t.store)}・${esc(t.cat)}${t.amount ? ` ${yen(t.amount)}` : ''}</span><button class="danger" style="min-height:36px" data-deltpl="${esc(t.id)}">削除</button></div>`).join('') : '<p class="sub">まだありません</p>'}</div>
-  ${syncPanels()}
-  <div class="panel"><h2>レシートの読み取り</h2>
+    ${tpls.length ? tpls.map(t => `<div class="row" style="border-bottom:1px solid var(--line);padding:6px 0"><span>★ ${esc(t.label || t.store)}・${esc(t.cat)}${t.amount ? ` ${yen(t.amount)}` : ''}</span><button class="danger" style="min-height:36px" data-deltpl="${esc(t.id)}">削除</button></div>`).join('') : '<p class="sub">まだありません</p>'}</div>`,
+    ...syncPanels(),
+    ai: `<div class="panel"><h2>レシートの読み取り</h2>
     ${seg('ai', local.aiMode, [['ai', 'AIで読み取る（おすすめ）'], ['ocr', '端末内OCRのみ']])}
     <p class="sub">${inClaude ? 'AI：画像をClaudeに送って読み取ります。品目ごとのカテゴリも推定します。使えないときは自動で端末内OCRに切り替えます。' : `AI：このスマホの持ち主のAPIキーで、画像を ${PROVIDERS[provider()].name} に送って読み取ります。品目ごとのカテゴリも推定します。失敗したときは自動で端末内OCRに切り替えます。`}<br>端末内OCR：画像を外部に送りません。精度は下がり、カテゴリは簡易推定です。</p>
     ${inClaude ? '' : (() => { const pv = provider(), P = PROVIDERS[pv], k = keyOf(pv), own = local.owner || (local.payer === 'b' ? 'b' : 'a'); return `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px">
@@ -668,15 +918,17 @@ function renderSettings() {
       <label class="field"><span class="label">読み取りの精度</span><select id="k-model">${Object.entries(P.models).map(([m, v]) => `<option value="${m}"${m === modelOf(pv) ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <div class="actions"><button type="button" data-act="key-save" class="primary">保存して接続テスト</button>${k ? '<button type="button" class="danger" data-act="key-del">このキーを消す</button>' : ''}</div>
       <p class="note" id="k-msg">${k ? `${esc(P.name)}のキーは保存済みです。` : 'キーがないときは、端末内OCRで読み取ります。'}</p>
-      ${pv === 'gemini' ? `<p class="sub"><b>無料で使うには：</b>Googleアカウントで <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio のAPIキーのページ</a> を開き「APIキーを作成」→ キーの詳細で「キーをコピー」を押し（一覧に見える短い表示ではなく）、出てきたキー（AQ.…）を上に貼り付け、「保存して接続テスト」を押します。支払いの登録は要りません。<br>無料枠の注意：1日に読める枚数に上限があり（Gemini 3.8 Flashで20枚ほど）、送ったレシートの画像はGoogleのサービス改善に使われることがあります。気になる場合や上限を増やしたい場合は、AI Studioで課金を有効にしてください。</p>` : `<p class="sub">Claudeは、claude.aiのサブスク（Pro・Max）とは別に、Claude Consoleで前払いのクレジットとAPIキーが必要です（1枚あたり数円）。費用をかけたくないときは、上で「Gemini」を選ぶと無料のキーで使えます。</p>`}</div>`; })()}</div>
-  <div class="panel"><h2>カード・銀行の明細を取り込む</h2><p class="sub">カード会社や銀行のサイトからダウンロードした明細CSVを読み込み、支出として自動で計上します。</p><button class="wide" data-act="import">明細CSVを取り込む</button></div>
-  ${reportPanel(y, nowYm())}
-  <div class="panel"><h2>CSVで書き出す（データの受け渡し用）</h2>
+      ${pv === 'gemini' ? `<p class="sub"><b>無料で使うには：</b>Googleアカウントで <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio のAPIキーのページ</a> を開き「APIキーを作成」→ キーの詳細で「キーをコピー」を押し（一覧に見える短い表示ではなく）、出てきたキー（AQ.…）を上に貼り付け、「保存して接続テスト」を押します。支払いの登録は要りません。<br>無料枠の注意：1日に読める枚数に上限があり（Gemini 3.8 Flashで20枚ほど）、送ったレシートの画像はGoogleのサービス改善に使われることがあります。気になる場合や上限を増やしたい場合は、AI Studioで課金を有効にしてください。</p>` : `<p class="sub">Claudeは、claude.aiのサブスク（Pro・Max）とは別に、Claude Consoleで前払いのクレジットとAPIキーが必要です（1枚あたり数円）。費用をかけたくないときは、上で「Gemini」を選ぶと無料のキーで使えます。</p>`}</div>`; })()}</div>`,
+    import: `<div class="panel"><h2>カード・銀行の明細を取り込む</h2><p class="sub">カード会社や銀行のサイトからダウンロードした明細CSVを読み込み、支出として自動で計上します。</p><button class="wide" data-act="import">明細CSVを取り込む</button></div>`,
+    report: reportPanel(y, nowYm()),
+    csv: `<div class="panel"><h2>CSVで書き出す（データの受け渡し用）</h2>
     <label class="field"><span class="label">対象の年</span><input class="n" id="x-year" inputmode="numeric" value="${y}"></label>
     <div class="actions"><button data-act="csv-rec">記録の一覧</button><button data-act="csv-year">年間集計（カテゴリ×月）</button></div>
-    <textarea id="x-out" rows="4" hidden readonly></textarea></div>
-  <div class="panel"><h2>データ</h2><p class="sub">このスマホの記録と設定をすべて削除します。ペアリングとロックはそのまま残ります。</p>
-    <button class="danger" data-act="wipe">この端末のデータをすべて削除</button></div>`;
+    <textarea id="x-out" rows="4" hidden readonly></textarea></div>`,
+    wipe: `<div class="panel"><h2>データ</h2><p class="sub">このスマホの記録と設定をすべて削除します。ペアリングとロックはそのまま残ります。</p>
+    <button class="danger" data-act="wipe">この端末のデータをすべて削除</button></div>`,
+    look: lookPanel(),
+  })}`;
 }
 $('#v-settings').addEventListener('segchange', e => {
   const name = e.target.dataset.seg, v = segVal($('#v-settings'), name);
@@ -1238,13 +1490,16 @@ const CLOUD_ERR = {
 };
 function setCloud(state, extra) {
   local.cloudState = { state, at: Date.now(), ...(extra || {}) }; saveLocal();
-  const c = $('#sync-card'); if (c) c.outerHTML = syncCard();
+  const c = $('#sync-card'); if (!c) return;
+  if (c.closest('.hid') && !$('#v-home').hidden && syncNeedsYou()) return rerender();   // 「データ共有」を隠していても、困っているときは一番上に出し直す
+  c.outerHTML = syncCard();
 }
 const cloudPending = () => cloudOn() ? C.changedSince(st, cs().sentUpto || 0, cs().got).length : 0;
 // 画面をそのまま描き直す（スクロール位置はそのまま。編集中は描き直さない）
 function rerender() {
   if (!$('#v-edit').hidden || !$('#share').hidden) { const c = $('#sync-card'); if (c) c.outerHTML = syncCard(); return; }
   const h = location.hash.slice(1), v = TABS.includes(h) ? h : 'home';
+  if (v === 'custom') return;   // 並べ替えの途中を消さない
   if (v === 'input') { const c = $('#sync-card'); if (c) c.outerHTML = syncCard(); return; }   // 入力の途中を消さない
   const y = window.scrollY;
   ({ home: renderHome, list: renderList, year: renderYear, settings: renderSettings, plan: renderPlan })[v]();
@@ -1738,13 +1993,14 @@ function syncPanels() {
   const h = hh(), ms = members(), s = local.sync || {};
   let pre = null; try { pre = JSON.parse(ls.getItem(PRE) || 'null'); } catch (e) {}
   const persisted = local.persisted === true ? '保護されています（ブラウザが自動で消しません）' : local.persisted === false ? '通常（ホーム画面に追加して使うと消えにくくなります）' : '確認中';
-  return `<div class="panel" id="s-sync"><h2>この端末</h2>
+  return {
+    device: `<div class="panel" id="s-sync"><h2>この端末</h2>
     <span class="label">この端末を使う人（同期・AIの読み取り・記録の登録者に使います）</span>${seg('owner', ownerOf(), [['a', pname('a')], ['b', pname('b')]])}
     <span class="label" style="display:block;margin-top:10px">文字とボタンの大きさ</span>${seg('size', local.size, [['m', '標準'], ['l', '大きい'], ['xl', 'とても大きい']])}
     <span class="label" style="display:block;margin-top:10px">端末の種類（同期の相手に表示する名前：${esc(myName())}）</span>${seg('kind', local.kind, [['スマホ', 'スマホ'], ['PC', 'PC'], ['タブレット', 'タブレット']])}
-    <p class="sub" style="margin-top:8px">データの保存場所：この端末の中（インターネットにつながっていなくても、記録・編集・集計ができます）<br>保存の状態：${persisted}</p></div>
-  ${cloudPanel()}
-  ${cloudOn() ? `<div class="panel"><h2>端末の追加・解除</h2>
+    <p class="sub" style="margin-top:8px">データの保存場所：この端末の中（インターネットにつながっていなくても、記録・編集・集計ができます）<br>保存の状態：${persisted}</p></div>`,
+    cloud: cloudPanel(),
+    pair: cloudOn() ? `<div class="panel"><h2>端末の追加・解除</h2>
     <p class="sub">家族の端末（奥さまのスマホ・PCなど）を加えるときは「端末を追加する」で招待します。「端末を追加する」を押すと8桁の参加コードが出ます。相手の端末で「参加する」を押してその番号を入れるだけで、同じ家計簿になります。</p>
     <div class="actions"><button class="primary" data-act="join-show">端末を追加する（参加コード）</button>${conflictCount() ? `<button data-act="conflicts">食い違いを選ぶ（${conflictCount()}件）</button>` : ''}</div>
     <button class="danger wide" style="margin-top:8px" data-act="unpair">この端末のペアリングを解除</button></div>` : `<div class="panel"><h2>データ共有（ペアリングした端末）</h2>
@@ -1757,16 +2013,17 @@ function syncPanels() {
       <div class="actions"><button data-act="pair-open">端末を追加する</button>${conflictCount() ? `<button data-act="conflicts">食い違いを選ぶ（${conflictCount()}件）</button>` : ''}</div>
       <button class="danger wide" style="margin-top:8px" data-act="unpair">この端末のペアリングを解除</button>`
     : `<p class="sub">スマホやPCをペアリングすると、記録を同じにできます（2人のスマホとPCなど、何台でも）。インターネット上のサーバーは使いません。同期のデータはペアリングした端末だけが読める鍵で暗号化し、LINE・AirDrop・メール・ファイルで運びます。</p><button class="primary wide" data-act="pair-open">ペアリングする</button>`}
-    <p class="sub" style="margin-top:10px">しくみ：「送る」で共有先にLINEなどでデータを送る → 相手が「受け取る」→ 相手の記録が送り返される → こちらで「受け取る」。家族のLINEグループに送れば、1通で全員に届きます。2人が同じ明細を別々に変えたときは、どちらを残すか選べます。</p></div>`}
-  <div class="panel"><h2>バックアップと復元</h2>
+    <p class="sub" style="margin-top:10px">しくみ：「送る」で共有先にLINEなどでデータを送る → 相手が「受け取る」→ 相手の記録が送り返される → こちらで「受け取る」。家族のLINEグループに送れば、1通で全員に届きます。2人が同じ明細を別々に変えたときは、どちらを残すか選べます。</p></div>`,
+    backup: `<div class="panel"><h2>バックアップと復元</h2>
     <p>最終バックアップ：${local.lastBackup ? new Date(local.lastBackup).toLocaleString('ja-JP') : 'まだありません'}</p>
     <p class="sub">全データをJSONファイルに書き出します（合言葉で暗号化）。共有画面からAirDrop・「ファイルに保存」・LINEで保管できます。機種変更や故障のときは「復元」で戻せます。</p>
     <label class="check"><input type="checkbox" id="bk-plain"> 暗号化しない（おすすめしません）</label>
     <div class="actions"><button class="primary" data-act="bk-make">バックアップを書き出す</button><button data-act="bk-restore">バックアップから復元</button></div>
-    ${pre ? `<div class="actions"><button data-act="bk-undo">復元を取り消す（${dt(pre.at)}の復元前に戻す）</button></div>` : ''}</div>
-  <div class="panel"><h2>アプリのロック</h2>
+    ${pre ? `<div class="actions"><button data-act="bk-undo">復元を取り消す（${dt(pre.at)}の復元前に戻す）</button></div>` : ''}</div>`,
+    lock: `<div class="panel"><h2>アプリのロック</h2>
     <p class="sub">パスコード（Face ID・Touch ID）で、ほかの人がアプリを開けないようにします。記録そのものの暗号化ではありません。</p>
-    ${local.lock ? `<p>設定済み${local.lock.bio ? '（Face ID・Touch IDも使用）' : ''}</p><button class="danger wide" data-act="lock-off">ロックを解除</button>` : '<button class="wide" data-act="lock-on">パスコードを設定する</button>'}</div>`;
+    ${local.lock ? `<p>設定済み${local.lock.bio ? '（Face ID・Touch IDも使用）' : ''}</p><button class="danger wide" data-act="lock-off">ロックを解除</button>` : '<button class="wide" data-act="lock-on">パスコードを設定する</button>'}</div>`,
+  };
 }
 document.addEventListener('click', e => {
   if (e.target.closest('#sh-body')) return;
@@ -1826,7 +2083,12 @@ $('#v-edit').addEventListener('click', async e => { if (e.target.closest('[data-
 ['input', 'change'].forEach(t => $('#v-edit').addEventListener(t, e => { if (e.target.matches('input, select, textarea')) editDirty = true; }));
 $('#v-edit').addEventListener('submit', () => { setTimeout(() => { if ($('#v-edit').hidden) editDirty = false; }, 0); });
 // 編集中に下のタブを押したときも、保存していなければ確かめる
-document.querySelector('nav.tabs').addEventListener('click', async e => { const a = e.target.closest('a'); if (!a || !editUnsaved()) return; e.preventDefault(); if (await okToLeave()) { editDirty = false; abortAI(); if (location.hash === a.getAttribute('href')) route(); else location.hash = a.getAttribute('href'); } }, true);
+$('nav.tabs').addEventListener('click', async e => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  if (editUnsaved()) { if (!(await okToLeave())) return; editDirty = false; abortAI(); }
+  else if (location.hash === '#' + b.dataset.tab && !$('#v-' + b.dataset.tab).hidden) return;   // いま見ているタブなら何もしない（入力の途中を消さない）
+  go(b.dataset.tab);
+});
 async function delRec(id, label) {
   if (!(await confirmBox(`この${label}を削除します。`, '削除する', false, true))) return;
   const keep = JSON.parse(JSON.stringify(st.get(id) || null));
@@ -2665,5 +2927,6 @@ const IDB = {
 };
 
 window.App = { st, C, local, readReceipt, cleanAI };
+applyTabs();
 route();
 }
