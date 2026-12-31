@@ -341,7 +341,7 @@ function setTabs(order) { putView('tabs', order.join() === TAB_IDS.join() ? null
 $$('nav.tabs a').forEach(a => { a.dataset.key = a.dataset.tab; a.removeAttribute('href'); a.setAttribute('role', 'button'); a.tabIndex = 0; });
 $('nav.tabs').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.tab) { e.preventDefault(); e.target.click(); } });
 sortable($('nav.tabs'), '', 'x', {
-  lift: 'タブを持ち上げました。左右に動かして離すと決まります', onMove: tabCols,
+  lift: '左右に動かして、離すと決まります', onMove: tabCols,
   onDrop: (after, before) => {
     if (after.join() === before.join()) return toast('タブの並びは変わっていません', null, 1500);
     setTabs(after); toast('タブの並びを変えました', { label: '元に戻す', run: () => { setTabs(before); toast('元に戻しました', null, 1500); } }, 1500);
