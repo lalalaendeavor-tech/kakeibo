@@ -350,7 +350,7 @@ if(!new URLSearchParams(location.search).get('keep')){for(const x of Object.keys
 <script>
 addEventListener('load',()=>{const q=new URLSearchParams(location.search);document.querySelector('main').setAttribute('aria-hidden','true');setTimeout(()=>{if(q.get('day'))document.querySelector(`[data-day="${q.get('day')}"]`).click();setTimeout(()=>{const y=q.get('y');if(y==='year')document.querySelectorAll('#v-year .top')[1].scrollIntoView({behavior:'instant'});else if(y)scrollTo({top:+y,behavior:'instant'});document.querySelector('main').setAttribute('aria-hidden','true');},600)},400)});
 </script>
-<script>if(new URLSearchParams(location.search).get('c'))window.fetch=()=>Promise.resolve(new Response('[]',{status:200}));
+<style>:root::-webkit-scrollbar,.chips::-webkit-scrollbar{display:none}</style><script>if(new URLSearchParams(location.search).get('c'))window.fetch=()=>Promise.resolve(new Response('[]',{status:200}));
 addEventListener('load',async()=>{const q=new URLSearchParams(location.search),wait=ms=>new Promise(r=>setTimeout(r,ms));document.body.setAttribute('aria-hidden','true');await wait(300);
 for(const s of (q.get('tap')||'').split('|').filter(Boolean)){document.querySelector(s).click();await wait(120)}
 if(q.get('y'))scrollTo(0,+q.get('y'));if(q.get('to'))document.querySelector(q.get('to')).scrollIntoView();
