@@ -288,10 +288,10 @@ function sortable(host, sel, axis, { lift = '', onMove = () => {}, onDrop }) {
   const box = () => sel ? $(sel, host) : host, items = () => [...box().children].filter(x => x.dataset.key), keys = () => items().map(x => x.dataset.key);
   const clear = () => { clearTimeout(timer); press = null; };
   const place = () => {
-    const k = zoomK(), p = axis === 'x' ? drag.x : drag.y, mid = el => { const r = el.getBoundingClientRect(); return k * (axis === 'x' ? r.left + r.width / 2 : r.top + r.height / 2); };
+    const k = zoomK(), p = axis === 'x' ? drag.x : drag.y, at = (el, f) => { const r = el.getBoundingClientRect(); return k * (axis === 'x' ? r.left + r.width * f : r.top + r.height * f); };   // となりの枠に4割入ったら入れ替える
     let o, moved = false;
-    while ((o = drag.it.previousElementSibling) && p < mid(o)) { drag.it.after(o); moved = true; }
-    if (!moved) while ((o = drag.it.nextElementSibling) && p > mid(o)) { drag.it.before(o); moved = true; }
+    while ((o = drag.it.previousElementSibling) && p < at(o, .6)) { drag.it.after(o); moved = true; }
+    if (!moved) while ((o = drag.it.nextElementSibling) && p > at(o, .4)) { drag.it.before(o); moved = true; }
     if (moved) onMove();
   };
   const scroll = () => {   // 長い一覧は、画面の端へ持っていくと送られる
@@ -1487,7 +1487,7 @@ const CLOUD_ERR = {
 function setCloud(state, extra) {
   local.cloudState = { state, at: Date.now(), ...(extra || {}) }; saveLocal();
   const c = $('#sync-card'); if (!c) return;
-  if (c.closest('.hid') && syncNeedsYou()) return rerender();   // 「データ共有」を隠していても、困っているときは一番上に出し直す
+  if (c.closest('.hid') && !$('#v-home').hidden && syncNeedsYou()) return rerender();   // 「データ共有」を隠していても、困っているときは一番上に出し直す
   c.outerHTML = syncCard();
 }
 const cloudPending = () => cloudOn() ? C.changedSince(st, cs().sentUpto || 0, cs().got).length : 0;
